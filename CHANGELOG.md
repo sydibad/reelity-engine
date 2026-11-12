@@ -9,6 +9,54 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.3)
+
+### Fixed
+- **Pipeline scroll position.** Returning from a lead page always landed at the
+  top of the list. Two causes: the persist effect wrote `window.scrollY` on
+  unmount — by which time the browser had already reset it to 0 — and the
+  restore loop ran before the rows had rendered, so the page was not yet tall
+  enough to scroll to the saved offset. The saved offset is now captured into a
+  ref, writes are suppressed while a restore is pending, and the restore waits
+  for rows and keeps nudging until the target is reachable (capped at 40
+  attempts) rather than guessing with a fixed retry count.
+
+### Changed
+- **Dashboard headline metric.** The first stat card showed "Leads today" as the
+  big number with the total as a footnote, which inverted the emphasis. It now
+  reads **Total leads** (large) with "*N* added today" beneath — the same shape
+  as the Sent card.
+
+### Added
+- **Hunter lookup on the lead page.** There was no manual Hunter button
+  anywhere: `verifyLeadEmail()` existed but was only reachable from the
+  automatic pre-send path. Each lead now has a **Hunter** button beside its
+  email field that returns the verdict (deliverable / risky / undeliverable)
+  inline. It reuses `verifyLeadEmail()` so manual and automatic checks cannot
+  diverge — an undeliverable address is suppressed and pulled from the send
+  queue either way. When no key is configured the button explains where to add
+  one instead of failing silently. New route: `GET/POST /api/hunter/verify`.
+- **Tag colours.** Every tag gets a deterministic colour derived from its name,
+  so new tags are never grey. Settings → Custom tags adds a ten-swatch picker
+  per tag plus an "auto" reset, stored in `settings.TAG_COLORS` and applied to
+  the pipeline, the lead page and the settings list. Only validated `#rrggbb`
+  values are stored (anything else is dropped), so a tag colour can never carry
+  CSS injection.
+- **Bulk tagging from the pipeline.** Selecting leads now shows a tag box in the
+  sticky action bar: type or pick a tag and press **Add** / **Remove** to apply
+  it to the whole selection in one request. New route:
+  `POST /api/leads/tags`, which mirrors the per-lead PATCH rules (trimmed,
+  case-insensitive de-duplication, 12-tag cap) and is idempotent — re-adding a
+  tag that is already present reports 0 changed.
+
+### Verified
+Against PostgreSQL 18: colour set / persist / reject-invalid / reset all
+behave; bulk add preserved existing tags and updated 3 of 3 selected leads;
+bulk remove cleared them; a case-variant re-add was correctly a no-op; empty
+selections and missing tag names are rejected; the Hunter route reports
+`configured: false` with guidance when unkeyed and fails open when Hunter is
+unreachable. Scroll-restore assertions 9/9, colour logic 11/11.
+
 ## [Unreleased] — 2026-11-12 (v1.2)
 
 The Google Sheets integration was **reversed**. It was a lead *source* (app read

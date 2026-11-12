@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { isNotNull, sql } from "drizzle-orm";
 import { logActivity } from "@/lib/activity";
+import { getTagColors, setTagColor } from "@/lib/tag-colors-server";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +63,12 @@ export async function usedTags(): Promise<TagSummary[]> {
 /** GET /api/tags → user-defined tag vocabulary + usage counts */
 export async function GET() {
   try {
-    const [custom, used] = await Promise.all([getCustomTags(), usedTags()]);
-    return Response.json({ custom, used });
+    const [custom, used, colors] = await Promise.all([
+      getCustomTags(),
+      usedTags(),
+      getTagColors(),
+    ]);
+    return Response.json({ custom, used, colors });
   } catch (e) {
     return Response.json({ error: describeError(e) }, { status: 500 });
   }
@@ -91,14 +96,24 @@ export async function POST(request: Request) {
         await setSetting(SETTING_KEYS.customTags, JSON.stringify(current));
         await logActivity(`Custom tag created: "${tag}"`, { level: "info", stage: "tags" });
       }
-      return Response.json({ ok: true, custom: current, used: await usedTags() });
+      return Response.json({
+        ok: true,
+        custom: current,
+        used: await usedTags(),
+        colors: await getTagColors(),
+      });
     }
 
     if (action === "remove") {
       const tag = String(body?.tag ?? "").trim();
       const next = current.filter((t) => t.toLowerCase() !== tag.toLowerCase());
       await setSetting(SETTING_KEYS.customTags, JSON.stringify(next));
-      return Response.json({ ok: true, custom: next, used: await usedTags() });
+      return Response.json({
+        ok: true,
+        custom: next,
+        used: await usedTags(),
+        colors: await getTagColors(),
+      });
     }
 
     if (action === "rename") {
@@ -114,7 +129,22 @@ export async function POST(request: Request) {
         SET tags = replace(tags, ${JSON.stringify(from).slice(1, -1)}, ${JSON.stringify(to).slice(1, -1)})
         WHERE tags LIKE ${"%" + from + "%"}
       `);
-      return Response.json({ ok: true, custom: next, used: await usedTags() });
+      return Response.json({
+        ok: true,
+        custom: next,
+        used: await usedTags(),
+        colors: await getTagColors(),
+      });
+    }
+
+    // Colour is independent of the vocabulary: any tag in use can be coloured.
+    if (action === "color" || action === "colour") {
+      const tag = String(body?.tag ?? "").trim();
+      if (!tag) return Response.json({ error: "A tag name is required." }, { status: 400 });
+      const raw = body?.color;
+      const color = raw === null || raw === "" ? null : String(raw);
+      const colors = await setTagColor(tag, color);
+      return Response.json({ ok: true, colors, custom: current, used: await usedTags() });
     }
 
     return Response.json({ error: `Unknown action "${action}"` }, { status: 400 });

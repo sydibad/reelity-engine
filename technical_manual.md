@@ -357,8 +357,46 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
 - Lead tags: `leads.tags` — JSON array string, max 12 per lead, 40 chars each.
 - Vocabulary: `settings.CUSTOM_TAGS` — JSON array of tag names surfaced in the UI and the
   pipeline filter.
-- `GET /api/tags` returns `{ custom, used }`; `POST /api/tags` supports `add`, `remove`,
-  `rename` (rename rewrites matching leads with a SQL `replace`).
+- Colours: `settings.TAG_COLORS` — JSON object of `{ "Tag": "#rrggbb" }` overrides, edited from
+  Settings → Custom tags. A tag without an override gets a **deterministic** colour hashed from
+  its name (`defaultTagColor`), so a brand-new tag is never colourless. Only validated `#rrggbb`
+  strings are accepted; anything else is dropped, which makes CSS injection through a tag name
+  impossible. Helpers live in `src/lib/tag-colors.ts` (pure, client-safe) with the DB read/write
+  split into `src/lib/tag-colors-server.ts` so client components never import Postgres code.
+
+### API
+- `GET /api/tags` returns `{ custom, used, colors }`.
+- `POST /api/tags` supports `add`, `remove`, `rename` (rename rewrites matching leads with a SQL
+  `replace`) and `color` (`{ action: "color", tag, color }`; `color: null` restores the
+  automatic colour).
+- `POST /api/leads/tags` — **bulk tagging**: `{ leadIds, action: "add" | "remove" | "set",
+  tag?, tags? }`. Applies one operation across a selection in a single request and mirrors the
+  per-lead PATCH rules: trimmed, de-duplicated case-insensitively, capped at 12 tags. It is
+  idempotent — re-adding a tag that is already present reports `updated: 0` — and rejects empty
+  selections (max 1000 leads per call).
+
+### UI reachability
+| Surface | Tag capability |
+|---|---|
+| Pipeline (`/leads`) | tag chips are coloured; **bulk tag box** in the sticky action bar adds/removes a tag on every selected lead; click a chip to remove it |
+| Lead page | add/remove tags, pick from the vocabulary, coloured chips |
+| Settings → Custom tags | create/delete tags, ten-swatch colour picker per tag, "auto" reset |
+
+---
+
+## 16b. Hunter Lookup
+
+Hunter verification runs automatically before a lead enters the send queue, but the lead page
+also exposes it **on demand**: the **Hunter** button beside the email field calls
+`POST /api/hunter/verify { leadId }`.
+
+- It calls the same `verifyLeadEmail()` used by the pipeline, so the manual and automatic paths
+  cannot drift — an undeliverable result still suppresses the address and clears approval.
+- `GET /api/hunter/verify` reports `{ configured }` so the UI can warn before the user clicks.
+- With no key the route returns `configured: false` plus a pointer to Settings → Email enrichment
+  rather than a bare failure.
+- Hunter being unreachable **fails open** (`verdict: "unknown"`, verified: true): an API outage
+  must never block sending.
 
 ---
 
@@ -574,3 +612,14 @@ Exercised against PostgreSQL 18 plus a local mock of the Google OAuth + Sheets e
 | Token caching | 9 OAuth exchanges per sync → 1 |
 | Disabled state | sync short-circuits without contacting Google |
 | Trigger coverage | every file that mutates leads calls the hook except the pinned `tracking.ts`, which is bridged in `scheduler.ts` |
+
+### v1.3 — UX fixes
+| Check | Result |
+|---|---|
+| Scroll restore | 9/9 assertions: no unmount write, writes suppressed while pending, restore waits for rows, retries until reachable, attempt cap, flag cleared |
+| Tag colours | 11/11 assertions: hex validation rejects injection, hash fallback deterministic, override precedence, chip style derivation |
+| Colour API | set → persisted → invalid input rejected (unchanged) → `null` resets |
+| Bulk tag add | 3 of 3 selected leads tagged, existing tags preserved |
+| Bulk tag remove | 3 of 3 cleared; case-variant re-add correctly a no-op (`updated: 0`) |
+| Bulk tag validation | empty selection and missing tag name both rejected with a message |
+| Hunter route | `configured: false` + guidance when unkeyed; invalid `leadId` rejected; fail-open when Hunter unreachable |

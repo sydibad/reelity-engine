@@ -210,7 +210,14 @@ export default function DashboardPage() {
 
       {/* Stats */}
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Leads today" value={stats?.createdToday ?? "—"} sub={`${stats?.total ?? 0} total in system`} icon={<ArrowDownToLine className="h-4 w-4" />} />
+        {/* Total is the headline figure; today's intake is the sub-line, the
+            same shape the Sent card uses (big total, "N today" beneath). */}
+        <Stat
+          label="Total leads"
+          value={stats?.total ?? "—"}
+          sub={`${stats?.createdToday ?? 0} added today`}
+          icon={<ArrowDownToLine className="h-4 w-4" />}
+        />
         <Stat label="Researched" value={c.researched ?? "—"} sub="awaiting AI analysis" icon={<SearchCheck className="h-4 w-4" />} />
         <Stat label="Emails written" value={written || "—"} sub="qualified by the selected AI engine" icon={<PenLine className="h-4 w-4" />} />
         <Stat label="Missing email" value={c.email_required ?? "—"} sub="manual lookup queue" icon={<MailWarning className="h-4 w-4" />} accent={(c.email_required ?? 0) > 0} />

@@ -57,6 +57,8 @@ export const SETTING_KEYS = {
   abTestEnabled: "AB_TEST_ENABLED",
   // Custom tags created by the user (JSON array of strings)
   customTags: "CUSTOM_TAGS",
+  // Per-tag colour overrides (JSON object: { "VIP": "#f59e0b", ... })
+  tagColors: "TAG_COLORS",
   // Multi-sender rotation (JSON array of "Name <email>" entries)
   senderPool: "SENDER_POOL",
   senderRotationEnabled: "SENDER_ROTATION_ENABLED",
