@@ -37,6 +37,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/leads/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/u/[token]",
+      "regex": "^/u/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/u/(?<nxtPtoken>[^/]+?)(?:/)?$"
     }
   ],
   "staticRoutes": [
@@ -83,10 +91,22 @@
       "namedRegex": "^/api/automation(?:/)?$"
     },
     {
+      "page": "/api/deleted-leads",
+      "regex": "^/api/deleted\\-leads(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/deleted\\-leads(?:/)?$"
+    },
+    {
       "page": "/api/discovery",
       "regex": "^/api/discovery(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/discovery(?:/)?$"
+    },
+    {
+      "page": "/api/followups",
+      "regex": "^/api/followups(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/followups(?:/)?$"
     },
     {
       "page": "/api/gmail/auth",
@@ -107,6 +127,12 @@
       "namedRegex": "^/api/health(?:/)?$"
     },
     {
+      "page": "/api/hunter/find",
+      "regex": "^/api/hunter/find(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/hunter/find(?:/)?$"
+    },
+    {
       "page": "/api/leads",
       "regex": "^/api/leads(?:/)?$",
       "routeKeys": {},
@@ -119,10 +145,22 @@
       "namedRegex": "^/api/leads/requeue(?:/)?$"
     },
     {
+      "page": "/api/leads/tags",
+      "regex": "^/api/leads/tags(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/leads/tags(?:/)?$"
+    },
+    {
       "page": "/api/pipeline",
       "regex": "^/api/pipeline(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/pipeline(?:/)?$"
+    },
+    {
+      "page": "/api/replies",
+      "regex": "^/api/replies(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/replies(?:/)?$"
     },
     {
       "page": "/api/settings",
@@ -147,6 +185,30 @@
       "regex": "^/api/stats(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/stats(?:/)?$"
+    },
+    {
+      "page": "/api/suppressions",
+      "regex": "^/api/suppressions(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/suppressions(?:/)?$"
+    },
+    {
+      "page": "/api/tags",
+      "regex": "^/api/tags(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/tags(?:/)?$"
+    },
+    {
+      "page": "/api/unsubscribe",
+      "regex": "^/api/unsubscribe(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/unsubscribe(?:/)?$"
+    },
+    {
+      "page": "/api/variants",
+      "regex": "^/api/variants(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/variants(?:/)?$"
     },
     {
       "page": "/customize",

@@ -72,7 +72,7 @@ src/
 │   ├── deleted-leads.ts      # Tombstone gate against re-import
 │   ├── variants.ts           # A/B definitions, assignment, performance
 │   ├── followups.ts          # Follow-up engine (implemented, not a placeholder)
-│   ├── hunter.ts             # Email verification before the send queue
+│   ├── hunter.ts             # Manual Find email (never called automatically)
 │   ├── metrics.ts            # Long-form vs Shorts research metrics (prompting)
 │   ├── analytics.ts          # Outcome analytics: ranges, funnel, links
 │   ├── discovery.ts          # Native YouTube keyword search + ICP filtering
@@ -152,9 +152,9 @@ Enforced in this order for **every** lead:
 2. **Sending hygiene** (`src/lib/sending.ts`): daily limit (default 40) → sending window
    (`AUTO_SEND_START_HOUR`–`AUTO_SEND_END_HOUR`) → drip interval (`AUTO_SEND_INTERVAL_MIN`).
    The manual “Send now” path passes `manual: true`, which skips the drip pause and the window
-   but **still honours the daily limit, the suppression list and Hunter**.
-3. **Hunter verification** — when a Hunter key exists: `undeliverable` → suppressed, `risky` →
-   held out of the queue, `deliverable` → continues.
+   but **still honours the daily limit and the suppression list**.
+3. **Hunter is never consulted** — as of v1.4 there is no pre-send check. The send path makes
+   no Hunter request at all, so queueing and sending can never consume a credit.
 4. **Footer** — `applyFooter()` appends `Unsubscribe: <publicUrl>/u/<token> (or just reply
    "unsubscribe")` unless already present (idempotent).
 5. **Click tracking** — `wrapLinks()` rewrites URLs via the Worker; the original destinations are
@@ -209,8 +209,9 @@ Files: `src/lib/gmail-poll.ts` (API) and `src/lib/replies.ts` (logic).
 ### Suppression
 - `src/lib/suppression.ts` exports `suppress`, `unsuppress`, `isSuppressed`, `filterSuppressed`,
   `listSuppressions`, `suppressionCounts`, `unsubscribeLead`.
-- Write paths: hard bounce (reply poll), unsubscribe request (reply poll or footer link), Hunter
-  undeliverable, manual entry in Settings.
+- Write paths: hard bounce (reply poll), unsubscribe request (reply poll or footer link),
+  manual entry in Settings. (Hunter no longer writes here — it cannot mark an address
+  undeliverable because it no longer verifies.)
 - Read paths: send stage, auto-sender, follow-up engine, manual import, discovery.
 
 ### Deleted-lead gate
@@ -289,16 +290,30 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
 
 ---
 
-## 11. Hunter.io Verification
+## 11. Hunter.io Email Finder
 
-`src/lib/hunter.ts`.
-- `verifyEmail()` calls `GET https://api.hunter.io/v2/email-verifier`. Statuses map to
-  `deliverable | risky | undeliverable | unknown`; a deliverable result with score < 50 or
-  `accept_all` is downgraded to `risky`.
-- `verifyLeadEmail()` is called by the send stage: undeliverable → lead failed + suppressed;
-  risky → held (error explains why); unknown/transport error → fails open with a logged warning.
-- Discovery-imported leads are verified when a key is configured.
-- Without a key, nothing changes (verification is skipped and logged).
+`src/lib/hunter.ts`. **Verification no longer exists** — v1.4 deleted it rather than disabling
+it, because the user does their own manual lookups and does not want the app spending the
+shared credits.
+
+- `findEmailForLead(leadId)` — the only credit-consuming function in the app. It is reached
+  from exactly one place: `POST /api/hunter/find`, which is called only by the **Find email**
+  button on a lead page.
+- `domainSearch(domain)` calls `GET https://api.hunter.io/v2/domain-search` (one credit,
+  up to 10 addresses with confidence, name and position). **Domain Search** is used rather than
+  Email Finder because that endpoint requires a first *and* last name, which YouTube channels do
+  not supply.
+- `deriveDomain(lead)` extracts the company domain from the channel description or channel
+  URL. YouTube, social networks, link-in-bio hosts and free mail providers are on a blocklist
+  and return `no_domain` — those queries would cost a credit and yield nothing.
+- `pickBestEmail()` prefers a personal address over a generic one (`info@`, `contact@`, …),
+  then confidence, then a local part that matches the channel name.
+- **Credit guards.** The function returns without contacting Hunter when the lead already has
+  an email (`skipped: "has_email"`) or no domain can be derived (`skipped: "no_domain"`). A
+  double-click therefore cannot double-spend. On success the address is saved to `lead.email`
+  with `email_source = "hunter"`, an `email_required` lead is promoted to `ready`, activity is
+  logged and a sheet sync is scheduled.
+- `HUNTER_BASE_URL` overrides the API host for local testing, mirroring `GOOGLE_SHEETS_BASE_URL`.
 
 ---
 
@@ -384,19 +399,30 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
 
 ---
 
-## 16b. Hunter Lookup
+## 16b. Find email (Hunter)
 
-Hunter verification runs automatically before a lead enters the send queue, but the lead page
-also exposes it **on demand**: the **Hunter** button beside the email field calls
-`POST /api/hunter/verify { leadId }`.
+**The app never calls Hunter on its own.** v1.4 removed automatic verification entirely, at the
+user's request: Hunter credits are shared with their own manual lookups, so the system must not
+spend them. Finding an address is a deliberate, one-click action.
 
-- It calls the same `verifyLeadEmail()` used by the pipeline, so the manual and automatic paths
-  cannot drift — an undeliverable result still suppresses the address and clears approval.
-- `GET /api/hunter/verify` reports `{ configured }` so the UI can warn before the user clicks.
-- With no key the route returns `configured: false` plus a pointer to Settings → Email enrichment
-  rather than a bare failure.
-- Hunter being unreachable **fails open** (`verdict: "unknown"`, verified: true): an API outage
-  must never block sending.
+How the user reaches it: a lead whose channel exposed no address shows a **Find email** button
+beside the email field. It calls `POST /api/hunter/find { leadId }`.
+
+- **Credit guard.** The button is disabled when the lead already has an address, and the server
+  independently returns `skipped: "has_email"` without contacting Hunter — so a double-click or a
+  stale tab cannot spend anything. This guard is what makes the "one credit per press" promise
+  true rather than aspirational.
+- **Confirmation.** The button asks for confirmation and states that the press spends one credit.
+- **No wasted queries.** `deriveDomain()` skips YouTube, social, link-in-bio and free-mail hosts,
+  returning `skipped: "no_domain"` with an explanation instead of paying for an empty result.
+- **Results are shown, and the user decides.** The lookup saves the best match but also lists the
+  alternatives with their confidence and generic/personal type; clicking any of them replaces the
+  address field so the user can override the automatic pick.
+- `GET /api/hunter/find` reports `{ configured }` so the button can be disabled with a pointer to
+  Settings rather than failing after a click. Neither the GET nor the Settings panel's
+  **Check key is saved** button contacts Hunter.
+- Failures (401, 429, transport) are reported inline, logged to the activity feed, and leave the
+  lead untouched.
 
 ---
 
@@ -499,7 +525,7 @@ Tabs are created automatically (`addSheet`) when missing.
    | `src/lib/pipeline.ts` | failure, suppressed-skip, successful send |
    | `src/lib/replies.ts` | reply / bounce / unsubscribe classification |
    | `src/lib/followups.ts` | follow-up sent |
-   | `src/lib/hunter.ts` | undeliverable, risky |
+   | `src/lib/hunter.ts` | successful find only (never on a skip) |
    | `src/lib/variants.ts` | variant assigned |
    | `src/lib/suppression.ts` | suppress, unsuppress |
    | `src/lib/discovery.ts` | new leads inserted |
@@ -622,4 +648,4 @@ Exercised against PostgreSQL 18 plus a local mock of the Google OAuth + Sheets e
 | Bulk tag add | 3 of 3 selected leads tagged, existing tags preserved |
 | Bulk tag remove | 3 of 3 cleared; case-variant re-add correctly a no-op (`updated: 0`) |
 | Bulk tag validation | empty selection and missing tag name both rejected with a message |
-| Hunter route | `configured: false` + guidance when unkeyed; invalid `leadId` rejected; fail-open when Hunter unreachable |
+| Find email route | `configured: false` + guidance when unkeyed; invalid `leadId` → 400; `has_email` and `no_domain` skip **without** contacting Hunter; exactly 1 Hunter request on a real find; double-click stays at 1 |

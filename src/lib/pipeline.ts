@@ -19,7 +19,6 @@ import { assignVariantForLead, variantContext, type VariantPromptContext } from 
 import { rememberTrackingLink } from "./analytics";
 import { isSuppressed } from "./suppression";
 import { getGmailTokens } from "./gmail";
-import { verifyLeadEmail } from "./hunter";
 import {
   DEFAULT_GEMINI_BATCH_SIZE,
   DEFAULT_GEMINI_MODEL,
@@ -722,15 +721,9 @@ export async function runSend(opts: {
         break;
       }
 
-      // --- HUNTER VERIFICATION (only when a Hunter key is configured) -----
-      const verification = await verifyLeadEmail(lead.id);
-      if (!verification.verified) {
-        await logActivity(
-          `Not sent — ${verification.message}`,
-          { leadId: lead.id, level: "warn", stage: "hunter" }
-        );
-        continue;
-      }
+      // Hunter is deliberately NOT consulted here. v1.4 removed automatic
+      // verification so the app never spends credits on its own; finding an
+      // address is a manual, button-only action on the lead page.
 
       // --- OUTCOME TRACKING ---
       const trackingDomain = await getSetting(SETTING_KEYS.trackingDomain);

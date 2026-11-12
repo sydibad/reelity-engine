@@ -1035,25 +1035,35 @@ export default function SettingsPage() {
           </div>
         </Panel>
 
-        {/* Email enrichment */}
+        {/* Email finder */}
         <Panel>
-          <PanelHeader title="10 · Email enrichment (Hunter)" />
+          <PanelHeader title="10 · Email finder (Hunter)" />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 border border-accent/40 bg-accent/5 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
               <span>
-                Hunter verifies addresses <span className="text-zinc-300">before</span> they enter the
-                send queue. Undeliverable addresses are suppressed, risky ones are held for review.
-                Discovery and imported leads are pre-checked too. Free tier: 25 lookups/month.
+                <span className="text-accent">The app never calls Hunter on its own.</span> There is no
+                automatic verification and no background lookup — the only thing that spends a credit is
+                the <span className="text-zinc-200">Find email</span> button on a lead, and only when you
+                press it. That keeps your Hunter credits for your own manual work.
+              </span>
+            </div>
+            <div className="mt-3 flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              <span>
+                <span className="text-zinc-300">Find email</span> derives the channel&apos;s company
+                domain (from its description or links) and runs a single Hunter{" "}
+                <span className="text-zinc-300">domain-search</span>. YouTube, social and mail hosts are
+                skipped because Hunter returns nothing for them — so no credit is wasted there. If the
+                lead already has an address the button is disabled.
               </span>
             </div>
             {field("Hunter.io API key", K.hunterKey, {
               secret: true,
               masked: data?.secrets[K.hunterKey],
-              hint: "hunter.io → API → Your API key. Optional — without a key, Hunter verification is skipped.",
+              hint: "hunter.io → API → Your API key. Optional — without a key the Find email button stays disabled.",
             })}
             <div className="mt-3">
               <Btn onClick={() => test("hunter")} loading={testing === "hunter"}>
-                <Zap className="h-3.5 w-3.5" /> Test Hunter
+                <Zap className="h-3.5 w-3.5" /> Check key is saved
               </Btn>
               <TestResult result={testResults.hunter ?? null} />
             </div>

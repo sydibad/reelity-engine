@@ -105,7 +105,7 @@
         "transform": "lodash/{{member}}"
       }
     },
-    "outputFileTracingRoot": "/home/samanderkhan/reelity-outbound",
+    "outputFileTracingRoot": "/home/user/reelity-engine",
     "enablePrerenderSourceMaps": true,
     "cacheComponents": false,
     "cacheLife": {
@@ -181,7 +181,7 @@
       "proxyPrefetch": "flexible",
       "optimisticClientCache": true,
       "manualClientBasePath": false,
-      "cpus": 3,
+      "cpus": 1,
       "memoryBasedWorkersCount": false,
       "imgOptConcurrency": null,
       "imgOptOperationCache": null,
@@ -334,13 +334,13 @@
     "htmlLimitedBots": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight",
     "bundlePagesRouterDependencies": false,
     "configFileName": "next.config.ts",
-    "repoRoot": "/home/samanderkhan/reelity-outbound",
+    "repoRoot": "/home/user/reelity-engine",
     "turbopack": {
-      "root": "/home/samanderkhan/reelity-outbound"
+      "root": "/home/user/reelity-engine"
     },
     "distDirRoot": ".next"
   },
-  "appDir": "/home/samanderkhan/reelity-outbound",
+  "appDir": "/home/user/reelity-engine",
   "relativeAppDir": "",
   "files": [
     ".next/package.json",

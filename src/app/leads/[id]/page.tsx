@@ -15,7 +15,7 @@ import {
   Save,
   Send,
   ShieldAlert,
-  ShieldCheck,
+  Search,
   Sparkles,
   Tags,
   Trash2,
@@ -126,8 +126,10 @@ export default function LeadDetailPage() {
   const [hunterBusy, setHunterBusy] = useState(false);
   const [hunterResult, setHunterResult] = useState<{
     ok: boolean;
-    verdict?: string;
+    /** "has_email" | "no_domain" | "no_results" — nothing was spent. */
+    skipped?: string;
     message: string;
+    candidates?: Array<{ email: string; confidence: number; position?: string; type?: string }>;
   } | null>(null);
   const [hunterConfigured, setHunterConfigured] = useState<boolean | null>(null);
 
@@ -158,12 +160,21 @@ export default function LeadDetailPage() {
     setTagColors(d.colors ?? {});
   }, []);
 
-  // Hunter lookup — the manual counterpart to the automatic pre-send check.
+  // Find an email with Hunter — manual only, spends exactly one credit.
+  //
+  // Nothing calls this except the button below. If the lead already has an
+  // address the server refuses without spending anything, so a double-click is
+  // harmless.
   const runHunter = async () => {
+    if (!window.confirm(
+      "Look this channel up with Hunter?\n\nThis spends 1 Hunter credit and only runs when you press it. Nothing happens automatically."
+    )) {
+      return;
+    }
     setHunterBusy(true);
     setHunterResult(null);
     try {
-      const res = await fetch("/api/hunter/verify", {
+      const res = await fetch("/api/hunter/find", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ leadId: Number(params.id) }),
@@ -171,7 +182,7 @@ export default function LeadDetailPage() {
       const d = await res.json().catch(() => ({}));
       if (d.configured === false) {
         setHunterConfigured(false);
-        setHunterResult({ ok: false, message: d.error ?? "Hunter is not configured." });
+        setHunterResult({ ok: false, message: d.message ?? d.error ?? "Hunter is not configured." });
         return;
       }
       setHunterConfigured(true);
@@ -180,12 +191,13 @@ export default function LeadDetailPage() {
         return;
       }
       setHunterResult({
-        ok: d.verdict === "deliverable",
-        verdict: d.verdict,
-        message: d.message ?? `Verdict: ${d.verdict}`,
+        ok: Boolean(d.ok),
+        skipped: d.skipped,
+        message: d.message ?? "Lookup finished.",
+        candidates: d.candidates,
       });
-      // The verification may have changed the lead (status/error), so reload.
-      await load();
+      // A successful find saves the address onto the lead.
+      if (d.ok) await load();
     } finally {
       setHunterBusy(false);
     }
@@ -671,17 +683,22 @@ export default function LeadDetailPage() {
                       lead.status === "email_required" ? "border-warn/50" : "border-line"
                     )}
                   />
+                  {/* Find-only: this button is the ONLY thing that spends a
+                      Hunter credit. It is disabled once the lead has an email,
+                      because there is nothing left to find. */}
                   <Btn
                     loading={hunterBusy}
-                    disabled={!email.trim() || hunterBusy}
+                    disabled={Boolean(email.trim()) || hunterBusy || hunterConfigured === false}
                     onClick={runHunter}
                     title={
                       hunterConfigured === false
                         ? "Add a Hunter.io API key in Settings to use this"
-                        : "Verify this address with Hunter before sending"
+                        : email.trim()
+                          ? "This lead already has an email — clear it first to look up another"
+                          : "Search Hunter for this channel's email (spends 1 credit)"
                     }
                   >
-                    <ShieldCheck className="h-3.5 w-3.5" /> Hunter
+                    <Search className="h-3.5 w-3.5" /> Find email
                   </Btn>
                 </div>
                 {hunterResult && (
@@ -690,12 +707,29 @@ export default function LeadDetailPage() {
                       "mt-2 border px-3 py-2 font-mono text-[10px] leading-relaxed",
                       hunterResult.ok
                         ? "border-signal/40 bg-signal/5 text-signal/90"
-                        : hunterResult.verdict === "undeliverable"
-                          ? "border-danger/40 bg-danger/5 text-danger/90"
+                        : hunterResult.skipped
+                          ? "border-line bg-panel2 text-zinc-400"
                           : "border-warn/40 bg-warn/5 text-warn/90"
                     )}
                   >
                     {hunterResult.message}
+                    {hunterResult.candidates && hunterResult.candidates.length > 0 && (
+                      <div className="mt-2 space-y-1 border-t border-line/60 pt-2">
+                        {hunterResult.candidates.slice(0, 6).map((c) => (
+                          <button
+                            key={c.email}
+                            onClick={() => setEmail(c.email)}
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 text-left hover:text-white"
+                            title="Use this address"
+                          >
+                            <span className="truncate">{c.email}</span>
+                            <span className="shrink-0 text-zinc-600">
+                              {c.confidence}%{c.type === "generic" ? " · generic" : ""}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
                 {hunterConfigured === false && (
