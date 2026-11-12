@@ -1,0 +1,14 @@
+name = "reelity-tracker"
+main = "src/index.ts"
+compatibility_date = "2024-04-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "reelity-outbound-db"
+database_id = "846af48d-5e19-477e-99dc-7929bd45213b"
+
+[vars]
+FALLBACK_URL = "https://reelity.io"
+# Set these as secrets using `wrangler secret put`:
+# TRACKING_API_KEY = "..."
+# IP_SALT = "..."

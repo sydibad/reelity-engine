@@ -1,0 +1,489 @@
+import { db } from "@/db";
+import { discoveryRuns, leads } from "@/db/schema";
+import { desc, eq, inArray } from "drizzle-orm";
+import {
+  fetchChannelsByIds,
+  fetchVideosByIds,
+  searchVideoIds,
+  type ChannelData,
+  type RecentVideo,
+  type YouTubeSearchOrder,
+} from "./youtube";
+import { extractPublicEmail } from "./analytics";
+import { getSetting, setSetting, SETTING_KEYS } from "./settings";
+import { logActivity } from "./activity";
+import { ensureSchema } from "./schema-check";
+
+export interface DiscoveryConfig {
+  queries: string[];
+  maxLeads: number;
+  resultsPerQuery: number;
+  publishedWithinDays: number;
+  order: YouTubeSearchOrder;
+  minSubscribers: number;
+  maxSubscribers: number;
+  minVideoViews: number;
+  maxVideoViews: number;
+  minViewSubRatio: number;
+  excludeShorts: boolean;
+  countries: string[];          // include-list (empty = any)
+  excludeCountries: string[];   // exclude-list (checked after include)
+  regionCode: string;
+  relevanceLanguage: string;
+  uniqueChannels: boolean;
+  scheduleEnabled: boolean;
+}
+
+export const DEFAULT_DISCOVERY_CONFIG: DiscoveryConfig = {
+  queries: ["saas founder", "financial coach", "business coach"],
+  maxLeads: 50,
+  resultsPerQuery: 50,
+  publishedWithinDays: 45,
+  order: "relevance",
+  minSubscribers: 10_000,
+  maxSubscribers: 750_000,
+  minVideoViews: 1_000,
+  maxVideoViews: 0,
+  minViewSubRatio: 0.005,
+  excludeShorts: true,
+  countries: [],
+  excludeCountries: [],
+  regionCode: "",
+  relevanceLanguage: "en",
+  uniqueChannels: true,
+  scheduleEnabled: false,
+};
+
+export interface DiscoverySample {
+  leadId: number;
+  channelName: string;
+  channelUrl: string;
+  subscribers: number | null;
+  videoTitle: string;
+  videoUrl: string;
+  videoViews: number;
+  country: string | null;
+  query: string;
+  emailFound: boolean;
+}
+
+export interface DiscoveryResult {
+  runId: number;
+  status: "completed" | "failed";
+  searchCalls: number;
+  videosScanned: number;
+  channelsScanned: number;
+  qualified: number;
+  imported: number;
+  duplicates: number;
+  shortsRejected: number;
+  filtersRejected: number;
+  sample: DiscoverySample[];
+  error?: string;
+}
+
+function int(v: unknown, fallback: number, min: number, max: number): number {
+  const n = parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function num(v: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+export function normalizeDiscoveryConfig(raw: unknown): DiscoveryConfig {
+  const x = (raw && typeof raw === "object" ? raw : {}) as Partial<DiscoveryConfig>;
+  const queries = Array.isArray(x.queries)
+    ? x.queries.map((q) => String(q).trim()).filter(Boolean).slice(0, 30)
+    : DEFAULT_DISCOVERY_CONFIG.queries;
+  const validOrder = ["date", "relevance", "viewCount"].includes(String(x.order))
+    ? (x.order as YouTubeSearchOrder)
+    : DEFAULT_DISCOVERY_CONFIG.order;
+  const countries = Array.isArray(x.countries)
+    ? x.countries
+        .map((c) => String(c).trim().toUpperCase())
+        .filter((c) => /^[A-Z]{2}$/.test(c))
+        .slice(0, 30)
+    : [];
+  const excludeCountries = Array.isArray(x.excludeCountries)
+    ? x.excludeCountries
+        .map((c) => String(c).trim().toUpperCase())
+        .filter((c) => /^[A-Z]{2}$/.test(c))
+        .slice(0, 30)
+    : [];
+  return {
+    queries,
+    maxLeads: int(x.maxLeads, 50, 1, 500),
+    // Max 4 pages/query. This prevents an accidental burn of the Search
+    // Queries daily bucket while still allowing broad discovery.
+    resultsPerQuery: int(x.resultsPerQuery, 50, 10, 200),
+    publishedWithinDays: int(x.publishedWithinDays, 45, 1, 3650),
+    order: validOrder,
+    minSubscribers: int(x.minSubscribers, 10_000, 0, 2_000_000_000),
+    maxSubscribers: int(x.maxSubscribers, 750_000, 0, 2_000_000_000),
+    minVideoViews: int(x.minVideoViews, 1_000, 0, 2_000_000_000),
+    maxVideoViews: int(x.maxVideoViews, 0, 0, 2_000_000_000),
+    minViewSubRatio: num(x.minViewSubRatio, 0.005, 0, 100),
+    excludeShorts: x.excludeShorts !== false,
+    countries,
+    excludeCountries,
+    regionCode: /^[A-Za-z]{2}$/.test(String(x.regionCode ?? ""))
+      ? String(x.regionCode).toUpperCase()
+      : "",
+    relevanceLanguage: /^[A-Za-z-]{2,10}$/.test(String(x.relevanceLanguage ?? ""))
+      ? String(x.relevanceLanguage)
+      : "",
+    uniqueChannels: x.uniqueChannels !== false,
+    scheduleEnabled: x.scheduleEnabled === true,
+  };
+}
+
+export async function getDiscoveryConfig(): Promise<DiscoveryConfig> {
+  const raw = await getSetting(SETTING_KEYS.discoveryConfig);
+  if (!raw) return DEFAULT_DISCOVERY_CONFIG;
+  try {
+    return normalizeDiscoveryConfig(JSON.parse(raw));
+  } catch {
+    return DEFAULT_DISCOVERY_CONFIG;
+  }
+}
+
+export async function saveDiscoveryConfig(config: DiscoveryConfig): Promise<void> {
+  const normalized = normalizeDiscoveryConfig(config);
+  await setSetting(SETTING_KEYS.discoveryConfig, JSON.stringify(normalized));
+  await setSetting(
+    SETTING_KEYS.discoveryScheduleEnabled,
+    normalized.scheduleEnabled ? "true" : "false"
+  );
+}
+
+function passesVideo(video: RecentVideo, cfg: DiscoveryConfig): boolean {
+  if (cfg.excludeShorts && video.isShort) return false;
+  if (video.views < cfg.minVideoViews) return false;
+  if (cfg.maxVideoViews > 0 && video.views > cfg.maxVideoViews) return false;
+  return true;
+}
+
+function passesChannel(channel: ChannelData, video: RecentVideo, cfg: DiscoveryConfig): boolean {
+  if (channel.subscribers === null) {
+    if (cfg.minSubscribers > 0) return false;
+  } else {
+    if (channel.subscribers < cfg.minSubscribers) return false;
+    if (cfg.maxSubscribers > 0 && channel.subscribers > cfg.maxSubscribers) return false;
+    if (
+      cfg.minViewSubRatio > 0 &&
+      channel.subscribers > 0 &&
+      video.views / channel.subscribers < cfg.minViewSubRatio
+    )
+      return false;
+  }
+  if (
+    cfg.countries.length > 0 &&
+    (!channel.country || !cfg.countries.includes(channel.country.toUpperCase()))
+  )
+    return false;
+  // Exclude-list: reject channels from explicitly blocked countries.
+  if (
+    cfg.excludeCountries.length > 0 &&
+    channel.country &&
+    cfg.excludeCountries.includes(channel.country.toUpperCase())
+  )
+    return false;
+  return true;
+}
+
+/** Better source videos rank first within the same channel. */
+function candidateScore(video: RecentVideo): number {
+  const ageDays = Math.max(
+    0,
+    (Date.now() - new Date(video.publishedAt).getTime()) / 86_400_000
+  );
+  return Math.log10(Math.max(1, video.views)) * 100 - ageDays * 0.4;
+}
+
+export async function runDiscovery(
+  input: DiscoveryConfig,
+  trigger = "manual"
+): Promise<DiscoveryResult> {
+  await ensureSchema();
+  const apiKey = await getSetting(SETTING_KEYS.youtubeApiKey);
+  if (!apiKey) throw new Error("YOUTUBE_API_KEY is not configured — add it in Connections.");
+  const cfg = normalizeDiscoveryConfig(input);
+  if (cfg.queries.length === 0) throw new Error("Add at least one search query.");
+
+  const runRows = await db
+    .insert(discoveryRuns)
+    .values({
+      trigger,
+      status: "running",
+      queries: cfg.queries.join("\n"),
+      config: JSON.stringify(cfg),
+    })
+    .returning({ id: discoveryRuns.id });
+  const runId = runRows[0].id;
+
+  const result: DiscoveryResult = {
+    runId,
+    status: "completed",
+    searchCalls: 0,
+    videosScanned: 0,
+    channelsScanned: 0,
+    qualified: 0,
+    imported: 0,
+    duplicates: 0,
+    shortsRejected: 0,
+    filtersRejected: 0,
+    sample: [],
+  };
+
+  try {
+    await logActivity(
+      `YouTube discovery started — ${cfg.queries.length} quer${
+        cfg.queries.length === 1 ? "y" : "ies"
+      }, target ${cfg.maxLeads} leads`,
+      { level: "info", stage: "discover" }
+    );
+
+    // Search each query. Record which query found every video for provenance.
+    const videoQuery = new Map<string, string>();
+    for (const query of cfg.queries) {
+      let pageToken: string | undefined;
+      let collected = 0;
+      while (collected < cfg.resultsPerQuery) {
+        const take = Math.min(50, cfg.resultsPerQuery - collected);
+        const publishedAfter = new Date(
+          Date.now() - cfg.publishedWithinDays * 86_400_000
+        ).toISOString();
+        const page = await searchVideoIds(apiKey, {
+          query,
+          maxResults: take,
+          pageToken,
+          publishedAfter,
+          order: cfg.order,
+          regionCode: cfg.regionCode || undefined,
+          relevanceLanguage: cfg.relevanceLanguage || undefined,
+        });
+        result.searchCalls++;
+        for (const id of page.videoIds) if (!videoQuery.has(id)) videoQuery.set(id, query);
+        collected += page.videoIds.length;
+        if (!page.nextPageToken || page.videoIds.length === 0) break;
+        pageToken = page.nextPageToken;
+      }
+    }
+
+    const videos = await fetchVideosByIds([...videoQuery.keys()], apiKey);
+    result.videosScanned = videos.length;
+    result.shortsRejected = cfg.excludeShorts
+      ? videos.filter((v) => v.isShort).length
+      : 0;
+
+    const videoEligible = videos.filter((v) => passesVideo(v, cfg));
+    result.filtersRejected += videos.length - videoEligible.length - result.shortsRejected;
+
+    // Choose the strongest searched video per channel before spending the
+    // channels.list lookup and before inserting. One channel = one cold lead.
+    const bestByChannel = new Map<string, RecentVideo>();
+    for (const video of videoEligible) {
+      if (!video.channelId) continue;
+      if (!cfg.uniqueChannels) {
+        bestByChannel.set(`${video.channelId}:${video.videoId}`, video);
+        continue;
+      }
+      const prev = bestByChannel.get(video.channelId);
+      if (!prev || candidateScore(video) > candidateScore(prev)) {
+        bestByChannel.set(video.channelId, video);
+      }
+    }
+
+    const channels = await fetchChannelsByIds(
+      [...new Set([...bestByChannel.values()].map((v) => v.channelId!).filter(Boolean))],
+      apiKey
+    );
+    result.channelsScanned = channels.length;
+    const channelMap = new Map(channels.map((c) => [c.channelId, c]));
+
+    type Candidate = { video: RecentVideo; channel: ChannelData; query: string };
+    const candidates: Candidate[] = [];
+    for (const video of bestByChannel.values()) {
+      const channel = video.channelId ? channelMap.get(video.channelId) : undefined;
+      if (!channel || !passesChannel(channel, video, cfg)) {
+        result.filtersRejected++;
+        continue;
+      }
+      candidates.push({
+        video,
+        channel,
+        query: videoQuery.get(video.videoId) ?? "",
+      });
+    }
+
+    // Strongest source videos first, then cap at target. The qualified count
+    // is before dedupe/cap so the run explains how much opportunity existed.
+    candidates.sort((a, b) => candidateScore(b.video) - candidateScore(a.video));
+    result.qualified = candidates.length;
+
+    const candidateVideoIds = candidates.map((c) => c.video.videoId);
+    const candidateChannelIds = candidates.map((c) => c.channel.channelId);
+    const candidateChannelUrls = candidates.flatMap((c) => [
+      c.channel.channelUrl,
+      `https://www.youtube.com/channel/${c.channel.channelId}`,
+    ]);
+    const [knownVideos, knownChannels, knownUrls] = await Promise.all([
+      candidateVideoIds.length
+        ? db
+            .select({ videoId: leads.videoId })
+            .from(leads)
+            .where(inArray(leads.videoId, candidateVideoIds))
+        : [],
+      candidateChannelIds.length
+        ? db
+            .select({ channelId: leads.channelId })
+            .from(leads)
+            .where(inArray(leads.channelId, candidateChannelIds))
+        : [],
+      candidateChannelUrls.length
+        ? db
+            .select({ channelUrl: leads.channelUrl })
+            .from(leads)
+            .where(inArray(leads.channelUrl, candidateChannelUrls))
+        : [],
+    ]);
+    const knownVideoSet = new Set(knownVideos.map((r) => r.videoId).filter(Boolean));
+    const knownChannelSet = new Set(knownChannels.map((r) => r.channelId).filter(Boolean));
+    const knownUrlSet = new Set(knownUrls.map((r) => r.channelUrl).filter(Boolean));
+
+    const fresh = candidates
+      .filter((c) => {
+        const duplicate =
+          knownVideoSet.has(c.video.videoId) ||
+          knownChannelSet.has(c.channel.channelId) ||
+          knownUrlSet.has(c.channel.channelUrl);
+        if (duplicate) result.duplicates++;
+        return !duplicate;
+      })
+      .slice(0, cfg.maxLeads);
+
+    if (fresh.length > 0) {
+      for (let i = 0; i < fresh.length; i += 100) {
+        const chunk = fresh.slice(i, i + 100);
+        const inserted = await db
+          .insert(leads)
+          .values(
+            chunk.map(({ video, channel, query }) => {
+              const email = extractPublicEmail(
+                `${channel.description}\n${video.description}`
+              );
+              return {
+                videoUrl: video.url,
+                videoId: video.videoId,
+                channelId: channel.channelId,
+                channelUrl: channel.channelUrl,
+                channelName: channel.name,
+                channelThumbnail: channel.thumbnail,
+                channelDescription: channel.description.slice(0, 4000),
+                channelPublishedAt: channel.publishedAt,
+                channelCountry: channel.country,
+                subscribers: channel.subscribers,
+                totalViews: channel.totalViews,
+                videoCount: channel.videoCount,
+                email,
+                emailSource: email ? "description" : null,
+                sourceBatch: `youtube-search:${query}`,
+                sourceVideoTitle: video.title,
+                sourceVideoViews: video.views,
+                topVideoTitle: video.title,
+                topVideoViews: video.views,
+                performanceSummary:
+                  `Discovered via YouTube search "${query}" · qualifying video ` +
+                  `"${video.title}" · ${video.views} views · ${video.likes} likes · ` +
+                  `${video.comments} comments`,
+                status: "new",
+              };
+            })
+          )
+          .onConflictDoNothing()
+          .returning({
+            id: leads.id,
+            videoId: leads.videoId,
+            channelName: leads.channelName,
+          });
+
+        const byVideo = new Map(chunk.map((c) => [c.video.videoId, c]));
+        for (const row of inserted) {
+          const c = row.videoId ? byVideo.get(row.videoId) : undefined;
+          if (!c) continue;
+          const emailFound = Boolean(
+            extractPublicEmail(`${c.channel.description}\n${c.video.description}`)
+          );
+          result.sample.push({
+            leadId: row.id,
+            channelName: c.channel.name,
+            channelUrl: c.channel.channelUrl,
+            subscribers: c.channel.subscribers,
+            videoTitle: c.video.title,
+            videoUrl: c.video.url,
+            videoViews: c.video.views,
+            country: c.channel.country,
+            query: c.query,
+            emailFound,
+          });
+        }
+        result.imported += inserted.length;
+      }
+    }
+
+    result.sample = result.sample.slice(0, 20);
+    await db
+      .update(discoveryRuns)
+      .set({
+        status: "completed",
+        searchCalls: result.searchCalls,
+        videosScanned: result.videosScanned,
+        channelsScanned: result.channelsScanned,
+        qualified: result.qualified,
+        imported: result.imported,
+        duplicates: result.duplicates,
+        shortsRejected: result.shortsRejected,
+        filtersRejected: result.filtersRejected,
+        sample: JSON.stringify(result.sample),
+        completedAt: new Date(),
+      })
+      .where(eq(discoveryRuns.id, runId));
+
+    await logActivity(
+      `Discovery complete — ${result.imported} new leads from ${result.videosScanned} videos · ` +
+        `${result.shortsRejected} Shorts rejected · ${result.duplicates} duplicates`,
+      { level: result.imported > 0 ? "success" : "warn", stage: "discover" }
+    );
+    return result;
+  } catch (e) {
+    result.status = "failed";
+    result.error = e instanceof Error ? e.message : "Discovery failed";
+    await db
+      .update(discoveryRuns)
+      .set({
+        status: "failed",
+        searchCalls: result.searchCalls,
+        videosScanned: result.videosScanned,
+        channelsScanned: result.channelsScanned,
+        error: result.error,
+        completedAt: new Date(),
+      })
+      .where(eq(discoveryRuns.id, runId));
+    await logActivity(`Discovery failed: ${result.error}`, {
+      level: "error",
+      stage: "discover",
+    });
+    return result;
+  }
+}
+
+export async function getDiscoveryRuns(limit = 20) {
+  await ensureSchema();
+  return db
+    .select()
+    .from(discoveryRuns)
+    .orderBy(desc(discoveryRuns.id))
+    .limit(Math.min(100, Math.max(1, limit)));
+}

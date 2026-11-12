@@ -1,0 +1,94 @@
+import { db } from "@/db";
+import { leads, leadVideos } from "@/db/schema";
+import { asc, eq } from "drizzle-orm";
+import { logActivity } from "@/lib/activity";
+
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(_req: Request, ctx: Ctx) {
+  try {
+    const { id } = await ctx.params;
+    const leadId = parseInt(id, 10);
+    if (!Number.isFinite(leadId)) return Response.json({ error: "Invalid id" }, { status: 400 });
+    const lead = (await db.select().from(leads).where(eq(leads.id, leadId)))[0];
+    if (!lead) return Response.json({ error: "Lead not found" }, { status: 404 });
+    const videos = await db
+      .select()
+      .from(leadVideos)
+      .where(eq(leadVideos.leadId, leadId))
+      .orderBy(asc(leadVideos.publishedAt));
+    return Response.json({ lead, videos: videos.reverse() });
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "Failed to load lead" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request, ctx: Ctx) {
+  try {
+    const { id } = await ctx.params;
+    const leadId = parseInt(id, 10);
+    if (!Number.isFinite(leadId)) return Response.json({ error: "Invalid id" }, { status: 400 });
+    const body = await request.json();
+
+    const current = (await db.select().from(leads).where(eq(leads.id, leadId)))[0];
+    if (!current) return Response.json({ error: "Lead not found" }, { status: 404 });
+
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
+
+    if (typeof body.email === "string") {
+      const email = body.email.trim().toLowerCase();
+      patch.email = email || null;
+      patch.emailSource = email ? "manual" : null;
+      // Adding an email to a lead that was waiting for one moves it forward.
+      if (email && current.status === "email_required" && current.emailCopy) {
+        patch.status = "ready";
+      }
+      if (!email && current.status === "ready") {
+        patch.status = "email_required";
+      }
+    }
+    if (typeof body.emailSubject === "string") patch.emailSubject = body.emailSubject;
+    if (typeof body.emailCopy === "string") patch.emailCopy = body.emailCopy;
+    if (typeof body.approved === "boolean") patch.approved = body.approved;
+
+    if (body.requeue === true) {
+      // Send back through the pipeline — research again if it failed there,
+      // otherwise regenerate the email from the existing research.
+      const backTo =
+        current.status === "failed" && !current.channelName ? "new" : "researched";
+      patch.status = backTo;
+      patch.error = null;
+    }
+
+    await db.update(leads).set(patch).where(eq(leads.id, leadId));
+    const updated = (await db.select().from(leads).where(eq(leads.id, leadId)))[0];
+    return Response.json({ lead: updated });
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "Update failed" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(_req: Request, ctx: Ctx) {
+  try {
+    const { id } = await ctx.params;
+    const leadId = parseInt(id, 10);
+    if (!Number.isFinite(leadId)) return Response.json({ error: "Invalid id" }, { status: 400 });
+    await db.delete(leadVideos).where(eq(leadVideos.leadId, leadId));
+    await db.delete(leads).where(eq(leads.id, leadId));
+    await logActivity(`Deleted lead #${leadId}`, { level: "warn", stage: "leads" });
+    return Response.json({ deleted: true });
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "Delete failed" },
+      { status: 500 }
+    );
+  }
+}

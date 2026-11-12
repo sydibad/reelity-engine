@@ -1,0 +1,4 @@
+{"timestamp":"00:00:01.436","source":"Server","level":"LOG","message":"[reelity] Outbound OS build 2026-08-21.10"}
+{"timestamp":"00:00:01.546","source":"Server","level":"LOG","message":"[reelity] schema is current"}
+{"timestamp":"00:00:01.563","source":"Server","level":"LOG","message":"[reelity] daily scheduler armed (checks every 60s)"}
+{"timestamp":"00:00:01.565","source":"Server","level":"LOG","message":""}

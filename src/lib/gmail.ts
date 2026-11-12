@@ -1,0 +1,234 @@
+// Gmail OAuth2 + API client — pure REST.
+// The user connects reelity.io@gmail.com once via Google consent; tokens are
+// stored server-side in the settings table and refreshed automatically.
+
+import {
+  getSetting,
+  setSetting,
+  SETTING_KEYS,
+} from "./settings";
+
+export const GMAIL_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/gmail.send",
+  "https://www.googleapis.com/auth/gmail.readonly",
+].join(" ");
+
+export interface GmailTokens {
+  access_token: string;
+  refresh_token?: string;
+  expiry_date: number; // epoch ms
+  email?: string;
+}
+
+export async function getGmailTokens(): Promise<GmailTokens | null> {
+  const raw = await getSetting(SETTING_KEYS.gmailTokens);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as GmailTokens;
+  } catch {
+    return null;
+  }
+}
+
+export async function buildAuthUrl(origin: string): Promise<string | null> {
+  const clientId = await getSetting(SETTING_KEYS.gmailClientId);
+  if (!clientId) return null;
+  const redirectUri = `${origin}/api/gmail/callback`;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: GMAIL_SCOPES,
+    access_type: "offline",
+    prompt: "consent",
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+async function fetchGmailProfileEmail(accessToken: string): Promise<string | null> {
+  try {
+    const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.emailAddress ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function exchangeCode(code: string, origin: string): Promise<string | null> {
+  const clientId = await getSetting(SETTING_KEYS.gmailClientId);
+  const clientSecret = await getSetting(SETTING_KEYS.gmailClientSecret);
+  if (!clientId || !clientSecret) throw new Error("Gmail client credentials are not configured.");
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: `${origin}/api/gmail/callback`,
+      grant_type: "authorization_code",
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error_description ?? data?.error ?? "Token exchange failed");
+  }
+  const tokens: GmailTokens = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expiry_date: Date.now() + (data.expires_in ?? 3600) * 1000,
+  };
+  tokens.email = (await fetchGmailProfileEmail(tokens.access_token)) ?? undefined;
+  await setSetting(SETTING_KEYS.gmailTokens, JSON.stringify(tokens));
+  return tokens.email ?? null;
+}
+
+async function refreshAccessToken(tokens: GmailTokens): Promise<GmailTokens> {
+  const clientId = await getSetting(SETTING_KEYS.gmailClientId);
+  const clientSecret = await getSetting(SETTING_KEYS.gmailClientSecret);
+  if (!tokens.refresh_token || !clientId || !clientSecret) {
+    throw new Error("Gmail is not connected (missing refresh token). Reconnect in Settings.");
+  }
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: tokens.refresh_token,
+      grant_type: "refresh_token",
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error("Gmail token refresh failed — reconnect Gmail in Settings.");
+  }
+  const next: GmailTokens = {
+    ...tokens,
+    access_token: data.access_token,
+    refresh_token: data.refresh_token ?? tokens.refresh_token,
+    expiry_date: Date.now() + (data.expires_in ?? 3600) * 1000,
+  };
+  await setSetting(SETTING_KEYS.gmailTokens, JSON.stringify(next));
+  return next;
+}
+
+export async function getValidAccessToken(): Promise<{ token: string; email: string | null }> {
+  let tokens = await getGmailTokens();
+  if (!tokens) throw new Error("Gmail is not connected. Connect it in Settings.");
+  if (Date.now() > tokens.expiry_date - 60_000) {
+    tokens = await refreshAccessToken(tokens);
+  }
+  return { token: tokens.access_token, email: tokens.email ?? null };
+}
+
+function buildMime(params: { to: string; subject: string; body: string; html?: string }): string {
+  const subjectB64 = Buffer.from(params.subject, "utf-8").toString("base64");
+  const headers = [
+    `To: ${params.to}`,
+    `Subject: =?UTF-8?B?${subjectB64}?=`,
+    "MIME-Version: 1.0",
+  ];
+
+  if (params.html) {
+    // Multipart/alternative: plain text + HTML. The HTML part contains the
+    // tracking pixel; the plain part is a clean fallback for text-only clients.
+    const boundary = `reelity_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const textPartB64 = Buffer.from(params.body, "utf-8").toString("base64");
+    const htmlPartB64 = Buffer.from(params.html, "utf-8").toString("base64");
+
+    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+    const mime = [
+      ...headers,
+      "",
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      textPartB64,
+      `--${boundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      htmlPartB64,
+      `--${boundary}--`,
+    ].join("\r\n");
+    return Buffer.from(mime, "utf-8").toString("base64url");
+  }
+
+  // Plain text only — no HTML part, no pixel.
+  headers.push('Content-Type: text/plain; charset="UTF-8"');
+  headers.push("Content-Transfer-Encoding: base64");
+  const bodyB64 = Buffer.from(params.body, "utf-8").toString("base64");
+  const mime = [...headers, "", bodyB64].join("\r\n");
+  return Buffer.from(mime, "utf-8").toString("base64url");
+}
+
+async function gmailFetch(token: string, path: string, init?: RequestInit) {
+  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Gmail API error (HTTP ${res.status}): ${text.slice(0, 200)}`);
+  }
+  return res.json().catch(() => ({}));
+}
+
+export async function createDraft(params: {
+  to: string;
+  subject: string;
+  body: string;
+  html?: string;
+}): Promise<string> {
+  const { token } = await getValidAccessToken();
+  const raw = buildMime(params);
+  const data = await gmailFetch(token, "drafts", {
+    method: "POST",
+    body: JSON.stringify({ message: { raw } }),
+  });
+  return data?.id ?? "";
+}
+
+export async function sendMessage(params: {
+  to: string;
+  subject: string;
+  body: string;
+  html?: string;
+}): Promise<string> {
+  const { token } = await getValidAccessToken();
+  const raw = buildMime(params);
+  const data = await gmailFetch(token, "messages/send", {
+    method: "POST",
+    body: JSON.stringify({ raw }),
+  });
+  return data?.id ?? "";
+}
+
+export async function deleteDraft(draftId: string): Promise<void> {
+  try {
+    const { token } = await getValidAccessToken();
+    await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${draftId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // non-fatal — leftover draft in Gmail is harmless
+  }
+}
+
+export async function testGmail(): Promise<string> {
+  const { token } = await getValidAccessToken();
+  const data = await gmailFetch(token, "profile", { method: "GET" });
+  return data?.emailAddress ? `Connected as ${data.emailAddress}` : "Connected.";
+}
