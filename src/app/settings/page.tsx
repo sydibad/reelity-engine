@@ -530,7 +530,7 @@ export default function SettingsPage() {
               <span>
                 console.cloud.google.com → create project → enable{" "}
                 <span className="text-zinc-300">YouTube Data API v3</span> → Credentials → Create API
-                key. Optional when Sheet reuse mode is active.
+                key. Required for lead discovery and the last-20-videos research.
               </span>
             </div>
             {field("API key", K.yt, { secret: true, masked: data?.secrets[K.yt] })}
@@ -1028,7 +1028,7 @@ export default function SettingsPage() {
               <span>
                 Hunter verifies addresses <span className="text-zinc-300">before</span> they enter the
                 send queue. Undeliverable addresses are suppressed, risky ones are held for review.
-                Sheet imports are pre-checked too. Free tier: 25 lookups/month.
+                Discovery and imported leads are pre-checked too. Free tier: 25 lookups/month.
               </span>
             </div>
             {field("Hunter.io API key", K.hunterKey, {

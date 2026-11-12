@@ -1,11 +1,19 @@
-// Google Sheets reader using a service account (JWT / RS256) — no SDK needed.
-// Least privilege: read-only scope. Share the sheet with the service account
-// email as Viewer (or Editor) and that's the whole connection.
+// Google Sheets access using a service account (JWT / RS256) — no SDK needed.
+//
+// v1.2 reversed the direction of this integration: the app no longer imports
+// leads FROM the sheet, it exports them TO it. That requires the read-write
+// `spreadsheets` scope (the old `spreadsheets.readonly` scope makes every write
+// fail with 403), and the spreadsheet must be shared with the service account
+// email as **Editor**, not Viewer.
 
 import crypto from "node:crypto";
 
-const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+// Overridable so the sync path can be exercised against a local mock in
+// tests/CI without reaching Google. Defaults are the real endpoints.
+const TOKEN_URL = `${
+  (process.env.GOOGLE_OAUTH_BASE_URL ?? "https://oauth2.googleapis.com").replace(/\/+$/, "")
+}/token`;
 
 export interface ServiceAccount {
   client_email: string;
@@ -40,7 +48,22 @@ function b64url(input: string | Buffer): string {
 }
 
 /** Exchange a signed JWT assertion for a short-lived access token. */
+// Service-account tokens are valid for an hour. Without a cache every single
+// Sheets call (clear, write, append, list) did its own OAuth round-trip, which
+// is 6-9 token exchanges per sync and a needless failure point.
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+
 export async function getAccessToken(sa: ServiceAccount): Promise<string> {
+  const cacheKey = sa.client_email;
+  const cached = tokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.token;
+  const fresh = await fetchAccessToken(sa);
+  // Refresh 5 minutes early to avoid using a token that expires mid-flight.
+  tokenCache.set(cacheKey, { token: fresh, expiresAt: Date.now() + 55 * 60 * 1000 });
+  return fresh;
+}
+
+async function fetchAccessToken(sa: ServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(
@@ -66,14 +89,25 @@ export async function getAccessToken(sa: ServiceAccount): Promise<string> {
     );
   }
 
-  const res = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${signingInput}.${signature}`,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: `${signingInput}.${signature}`,
+      }),
+    });
+  } catch (e) {
+    // A bare "fetch failed" tells the user nothing. The realistic causes are
+    // no internet, a corporate proxy, or DNS/SSL interception.
+    throw new Error(
+      `Could not reach Google to exchange the service-account token (${
+        e instanceof Error ? e.message : "network error"
+      }). Check this machine's internet connection, any proxy/VPN, and that https://oauth2.googleapis.com is reachable.`
+    );
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
     const detail = data?.error_description ?? data?.error ?? `HTTP ${res.status}`;
@@ -175,4 +209,164 @@ export function findColumn(headers: string[], candidates: string[]): number {
     if (idx !== -1) return idx;
   }
   return -1;
+}
+
+// ---------------------------------------------------------------------------
+// Write path (v1.2 — the sheet is now an output/mirror, not an input)
+// ---------------------------------------------------------------------------
+
+const API = `${
+  (process.env.GOOGLE_SHEETS_BASE_URL ?? "https://sheets.googleapis.com/v4").replace(/\/+$/, "")
+}/spreadsheets`;
+
+/** Raised when Google rejects a write because the sheet is not shared as Editor. */
+export class SheetPermissionError extends Error {
+  constructor(detail: string) {
+    super(
+      `Google refused the write (${detail}). The spreadsheet must be shared with the ` +
+        `service account email as **Editor**, not Viewer — re-share it in the Google Sheets ` +
+        `"Share" dialog, then press Sync now. Also confirm the Google Sheets API is enabled ` +
+        `in the same Google Cloud project as the service account.`
+    );
+    this.name = "SheetPermissionError";
+  }
+}
+
+async function sheetsFetch(
+  url: string,
+  token: string,
+  init: { method: string; body?: unknown }
+): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: init.method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+    });
+  } catch (e) {
+    throw new Error(
+      `Could not reach the Google Sheets API (${
+        e instanceof Error ? e.message : "network error"
+      }). Check the internet connection / proxy on this machine.`
+    );
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg: string = (data as { error?: { message?: string } })?.error?.message ?? `HTTP ${res.status}`;
+    if (res.status === 403) throw new SheetPermissionError(msg);
+    if (res.status === 404) throw new Error("Spreadsheet not found — check the sheet URL/ID.");
+    throw new Error(`Sheets API error: ${msg}`);
+  }
+  return data;
+}
+
+/** A1 range for a tab name. Quotes the tab so spaces and punctuation are safe. */
+export function a1Range(tab: string, cells = ""): string {
+  const safe = tab.replace(/'/g, "''");
+  return cells ? `'${safe}'!${cells}` : `'${safe}'`;
+}
+
+/** Lists the tab titles present in the spreadsheet. */
+export async function listTabs(params: {
+  sa: ServiceAccount;
+  spreadsheetId: string;
+}): Promise<string[]> {
+  const token = await getAccessToken(params.sa);
+  const data = (await sheetsFetch(
+    `${API}/${encodeURIComponent(params.spreadsheetId)}?fields=sheets.properties.title`,
+    token,
+    { method: "GET" }
+  )) as { sheets?: Array<{ properties?: { title?: string } }> };
+  return (data.sheets ?? [])
+    .map((s) => s.properties?.title ?? "")
+    .filter((t) => t.length > 0);
+}
+
+/** Creates the tab when it does not exist. Returns true if it was created. */
+export async function ensureTab(params: {
+  sa: ServiceAccount;
+  spreadsheetId: string;
+  tab: string;
+  rows?: number;
+  cols?: number;
+}): Promise<boolean> {
+  const existing = await listTabs({ sa: params.sa, spreadsheetId: params.spreadsheetId });
+  if (existing.includes(params.tab)) return false;
+  const token = await getAccessToken(params.sa);
+  await sheetsFetch(`${API}/${encodeURIComponent(params.spreadsheetId)}:batchUpdate`, token, {
+    method: "POST",
+    body: {
+      requests: [
+        {
+          addSheet: {
+            properties: {
+              title: params.tab,
+              gridProperties: {
+                rowCount: Math.max(params.rows ?? 200, 10),
+                columnCount: Math.max(params.cols ?? 26, 1),
+              },
+            },
+          },
+        },
+      ],
+    },
+  });
+  return true;
+}
+
+/** Overwrites a whole tab: clears it, then writes `values` from A1. */
+export async function replaceSheetValues(params: {
+  sa: ServiceAccount;
+  spreadsheetId: string;
+  tab: string;
+  values: unknown[][];
+}): Promise<void> {
+  const token = await getAccessToken(params.sa);
+
+  // Clear first — otherwise rows left over from a previous, larger snapshot
+  // (or a deleted lead) survive at the bottom of the tab.
+  await sheetsFetch(
+    `${API}/${encodeURIComponent(params.spreadsheetId)}/values/${encodeURIComponent(
+      a1Range(params.tab)
+    )}:clear`,
+    token,
+    { method: "POST", body: {} }
+  );
+
+  if (params.values.length === 0) return;
+
+  await sheetsFetch(
+    `${API}/${encodeURIComponent(params.spreadsheetId)}/values/${encodeURIComponent(
+      a1Range(params.tab, "A1")
+    )}?valueInputOption=RAW&majorDimension=ROWS`,
+    token,
+    { method: "PUT", body: { values: params.values } }
+  );
+}
+
+/**
+ * Appends rows to the first empty line of a tab. Used for the Activity tab so
+ * history is never rewritten. Returns the number of appended rows.
+ */
+export async function appendSheetValues(params: {
+  sa: ServiceAccount;
+  spreadsheetId: string;
+  tab: string;
+  values: unknown[][];
+}): Promise<number> {
+  if (params.values.length === 0) return 0;
+  const token = await getAccessToken(params.sa);
+  const data = (await sheetsFetch(
+    `${API}/${encodeURIComponent(params.spreadsheetId)}/values/${encodeURIComponent(
+      a1Range(params.tab, "A1")
+    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS&majorDimension=ROWS`,
+    token,
+    { method: "POST", body: { values: params.values } }
+  )) as { updates?: { updatedRows?: number } };
+  return data.updates?.updatedRows ?? params.values.length;
 }

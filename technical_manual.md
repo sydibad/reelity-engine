@@ -38,7 +38,7 @@ src/
 │   │   ├── pipeline/         # Stage runner
 │   │   ├── replies/          # Reply poll status / manual poll / toggle
 │   │   ├── settings/         # Connections (masks secrets, normalizes URLs)
-│   │   ├── sheets/           # Sheet config + preview
+│   │   ├── sheets/           # Sheet config + sync (Postgres → Sheets)
 │   │   ├── stats/            # Dashboard counters + outcomes + variants
 │   │   ├── suppressions/     # Suppression list CRUD
 │   │   ├── tags/             # Custom tag vocabulary
@@ -76,7 +76,7 @@ src/
 │   ├── metrics.ts            # Long-form vs Shorts research metrics (prompting)
 │   ├── analytics.ts          # Outcome analytics: ranges, funnel, links
 │   ├── discovery.ts          # Native YouTube keyword search + ICP filtering
-│   ├── sheet-import.ts       # Google Sheets mapping + deduplication
+│   ├── sheet-sync.ts         # Google Sheets EXPORT (leads/activity/suppressions)
 │   ├── scheduler.ts          # Unattended daily run, auto-send, reply poll,
 │   │                         # follow-up cadence
 │   ├── schema-check.ts       # Self-healing database sync (DDL-on-boot)
@@ -211,12 +211,12 @@ Files: `src/lib/gmail-poll.ts` (API) and `src/lib/replies.ts` (logic).
   `listSuppressions`, `suppressionCounts`, `unsubscribeLead`.
 - Write paths: hard bounce (reply poll), unsubscribe request (reply poll or footer link), Hunter
   undeliverable, manual entry in Settings.
-- Read paths: send stage, auto-sender, follow-up engine, manual import, sheet import, discovery.
+- Read paths: send stage, auto-sender, follow-up engine, manual import, discovery.
 
 ### Deleted-lead gate
 - Every delete path (`DELETE /api/leads`, `DELETE /api/leads/[id]`) calls
   `rememberDeletedLead()` **before** removing the row.
-- `filterDeletedLeads()` is consulted by manual import, sheet sync and discovery. It caches the
+- `filterDeletedLeads()` is consulted by manual import and discovery. It caches the
   tombstone sets for 30 s (`invalidateDeletedLeadCache()` after a delete).
 - `POST /api/deleted-leads {id}` removes a tombstone to allow a legitimate re-import.
 
@@ -297,7 +297,7 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
   `accept_all` is downgraded to `risky`.
 - `verifyLeadEmail()` is called by the send stage: undeliverable → lead failed + suppressed;
   risky → held (error explains why); unknown/transport error → fails open with a logged warning.
-- Sheet import pre-verifies up to 25 emails per run when a key is configured.
+- Discovery-imported leads are verified when a key is configured.
 - Without a key, nothing changes (verification is skipped and logged).
 
 ---
@@ -335,7 +335,7 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
 2. `syncReplies()` — at most every 2 minutes.
 3. `runFollowups()` — at most every 15 minutes.
 4. `autoSendTick()` — one approved email per tick, gated by `checkSendHygiene()`.
-5. Daily job at `SCHEDULE_TIME` (`__reelityJobRunning` guard): sheet sync → discovery → research
+5. Daily job at `SCHEDULE_TIME` (`__reelityJobRunning` guard): sheet mirror → discovery → research
    → write → stop at the review gate.
 
 ---
@@ -414,7 +414,118 @@ Default delay 4 days, max 2 follow-ups. Cadence: scheduler, at most every 15 min
 
 ---
 
-## 21. Verification Record
+## 21. Google Sheets Mirror (v1.2)
+
+**Direction reversed.** Up to v1.1 the spreadsheet was a *lead source*: the app
+read rows and created leads from them. From v1.2 it is an *output*: Postgres is
+the single source of truth and the sheet is a live, read-only view of it.
+
+### Why the direction changed
+The user wanted the sheet to act as their lead database/reporting surface, with
+status and tracking data flowing to it automatically. Import created a second
+source of truth that could silently disagree with the app; export removes that.
+
+### What was removed
+- `src/lib/sheet-import.ts` (deleted) — row mapping, dedupe, enrichment.
+- `/api/sheets` `preview` and `import` actions.
+- The **Import new rows** and **Test & preview** buttons on the Source page.
+- The `SHEET_TAB` and `SHEET_ENRICH_YOUTUBE` settings keys, and the
+  "reuse sheet research" mode that depended on them. Research always
+  deep-enriches now.
+- The sheet step inside `runFullAutomation` now *mirrors* instead of importing.
+
+The deletion/suppression gates (`deleted_leads`, `suppressions`) are unaffected —
+they were never sheet-specific.
+
+### Tabs maintained
+| Tab | Strategy | Contents |
+|---|---|---|
+| `Leads` | full snapshot (clear → write) | 27 columns: status, approved, channel, video, email, niche, score, variant, tags, subject, copy, sender, sent/opened/clicked/replied/bounced/unsubscribed timestamps, reply + bounce type, follow-up count, error, created/updated |
+| `Activity` | append-only, cursor-driven | id, when, level, stage, lead id, message |
+| `Suppressions` | full snapshot | email, reason, note, lead id, when |
+
+**Snapshot, not append.** A status change or a deleted lead cannot be expressed
+by appending rows, so `Leads` and `Suppressions` are cleared and rewritten each
+sync. This is idempotent and self-healing. `Activity` is history, so it is
+appended from a stored high-water mark (`SHEET_SYNC_ACTIVITY_CURSOR`); a forced
+sync rewrites it so a manual "Sync now" always reconciles.
+
+Tabs are created automatically (`addSheet`) when missing.
+
+### Triggers
+1. **Event-driven (primary).** `scheduleSheetSync()` is called from every path
+   that mutates a lead, a suppression or a variant assignment:
+
+   | File | Hooks |
+   |---|---|
+   | `src/lib/pipeline.ts` | failure, suppressed-skip, successful send |
+   | `src/lib/replies.ts` | reply / bounce / unsubscribe classification |
+   | `src/lib/followups.ts` | follow-up sent |
+   | `src/lib/hunter.ts` | undeliverable, risky |
+   | `src/lib/variants.ts` | variant assigned |
+   | `src/lib/suppression.ts` | suppress, unsuppress |
+   | `src/lib/discovery.ts` | new leads inserted |
+   | `src/app/api/leads/route.ts` | manual import, bulk delete |
+   | `src/app/api/leads/[id]/route.ts` | patch, delete |
+   | `src/app/api/leads/requeue/route.ts` | requeue |
+   | `src/app/api/unsubscribe/route.ts` | opt-out |
+
+   `src/lib/tracking.ts` is **pinned by contract** and cannot be edited, so its
+   open/click updates are bridged in `scheduler.ts`: the tick compares
+   `TRACKING_SYNC_CURSOR` before and after `syncTrackingEvents()` and mirrors
+   only when the cursor moved.
+
+2. **Debounce.** Every call restarts an 8s timer, so a burst of changes becomes
+   one write. A 60s ceiling (`MAX_DEFER_MS`) flushes anyway during long runs,
+   so a busy pipeline cannot starve the sheet.
+3. **Coalescing + serialization.** `syncToSheet()` keeps a single in-flight
+   promise; concurrent callers set a `pending` flag and exactly one follow-up
+   run is scheduled. Two syncs never interleave their clear/write pairs.
+4. **Safety net.** `sheetSyncTick()` runs at most every 30 minutes from the
+   scheduler, catching anything lost to a restart between debounce and write.
+
+All triggers are fire-and-forget: a Sheets outage never fails a send, a reply
+poll or a delete. Failures are written to `SHEET_SYNC_LAST_RESULT` and the
+activity log with `stage: "sheets"`.
+
+### Credentials — the part that bites
+The OAuth scope is now `https://www.googleapis.com/auth/spreadsheets` (the old
+`.readonly` scope makes every write 403). The spreadsheet must be shared with
+the service-account email as **Editor**; Viewer is no longer sufficient. A 403
+raises `SheetPermissionError`, whose message names both requirements instead of
+surfacing a bare HTTP status.
+
+Service-account tokens are cached in-process for 55 minutes (`tokenCache`).
+Without this, one sync performed nine OAuth exchanges.
+
+### Settings
+| Key | Meaning |
+|---|---|
+| `SHEET_SYNC_ENABLED` | master toggle |
+| `SHEET_SYNC_LAST_AT` / `SHEET_SYNC_LAST_RESULT` | status shown on the Source page |
+| `SHEET_SYNC_ACTIVITY_CURSOR` | high-water mark for the append-only Activity tab |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` / `SHEET_ID` | connection (unchanged) |
+
+`GOOGLE_OAUTH_BASE_URL` and `GOOGLE_SHEETS_BASE_URL` override the Google
+endpoints so the sync path can be exercised against a local mock without
+credentials. Both default to the real endpoints.
+
+### API
+`GET /api/sheets` → `{configured, enabled, serviceAccountEmail, sheetId, lastAt, lastResult, lastError, tabs}`
+`POST /api/sheets` with `{action: "save" | "sync"}`.
+
+### Limitations
+- Gmail sends are not transactional with the sheet: a crash between a successful
+  send and the debounced write leaves the sheet briefly stale until the next
+  change or the 30-minute tick.
+- Full snapshot rewrite costs one write request per tab per sync. At tens of
+  thousands of leads this should move to incremental row updates.
+- Edits made in the spreadsheet are **not** read back; the next sync overwrites
+  them by design (one-way).
+
+---
+
+## 22. Verification Record
 
 Last verified against a real PostgreSQL 18 instance (seeded leads, no third-party credentials).
 
@@ -447,3 +558,19 @@ Last verified against a real PostgreSQL 18 instance (seeded leads, no third-part
 Gmail read polling and threaded follow-up sends, Gemini generation, YouTube research, the Hunter
 API, and Cloudflare Worker ingestion. Each is type-checked and fails closed: the UI shows the
 error and the scheduler logs it without crashing.
+
+### v1.2 — Sheet mirror
+Exercised against PostgreSQL 18 plus a local mock of the Google OAuth + Sheets endpoints
+(`GOOGLE_OAUTH_BASE_URL` / `GOOGLE_SHEETS_BASE_URL`), since the sandbox cannot reach Google:
+
+| Check | Result |
+|---|---|
+| Full sync end-to-end | 2 leads / 4 activity rows / 1 suppression; created the 2 missing tabs |
+| Column integrity | every emitted row matched its header count (27 / 6 / 5) |
+| Deletion propagation | deleting a lead removed it from `Leads` on the next write |
+| Coalescing | 8 changes over 8s → 1 sheet write; final cell matched the DB |
+| Burst cap | debounce restarts per change, 60s ceiling flushes a long run |
+| 403 handling | raised `SheetPermissionError` naming the Editor requirement |
+| Token caching | 9 OAuth exchanges per sync → 1 |
+| Disabled state | sync short-circuits without contacting Google |
+| Trigger coverage | every file that mutates leads calls the hook except the pinned `tracking.ts`, which is bridged in `scheduler.ts` |

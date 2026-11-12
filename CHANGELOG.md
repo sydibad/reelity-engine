@@ -9,7 +9,70 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
-## [Unreleased] — 2026-11-12
+## [Unreleased] — 2026-11-12 (v1.2)
+
+The Google Sheets integration was **reversed**. It was a lead *source* (app read
+rows, created leads); it is now an *output* (app writes a live mirror of its
+database into the sheet). Postgres remains the only source of truth.
+
+### Changed
+- **Sheet direction: import → export.** Leads, activity and suppressions are
+  now pushed to three tabs (`Leads`, `Activity`, `Suppressions`). Tabs are
+  created automatically if missing.
+- **OAuth scope widened** from `spreadsheets.readonly` to `spreadsheets`. The
+  spreadsheet must be shared with the service-account email as **Editor**;
+  Viewer now fails. A 403 is reported as a plain-language explanation naming
+  both requirements rather than a bare HTTP status.
+- **`Leads` and `Suppressions` use full snapshots** (clear → write), so status
+  changes and deletions propagate. Append-only was rejected: it cannot express
+  either.
+- **`Activity` is append-only**, driven by a stored high-water mark, because it
+  is history rather than state.
+- **Sync fires after every lead change**, debounced 8s with a 60s ceiling, then
+  coalesced and serialized so concurrent triggers never interleave writes.
+- **30-minute reconciliation tick** as a safety net for writes lost to a restart
+  between debounce and flush.
+- Service-account tokens are cached for 55 minutes; a single sync previously
+  performed nine OAuth exchanges.
+
+### Removed
+- `src/lib/sheet-import.ts` and the whole import direction (header fuzzy
+  matching, row dedupe, sheet-based enrichment).
+- `/api/sheets` `preview` and `import` actions; the **Import new rows** and
+  **Test & preview** buttons on the Source page.
+- `SHEET_TAB` and `SHEET_ENRICH_YOUTUBE` settings, and the "reuse sheet
+  research" mode they controlled. Research always deep-enriches now.
+
+### Added
+- **Sync now** button, live last-sync status and inline error panel on the
+  Source page.
+- `SHEET_SYNC_ENABLED`, `SHEET_SYNC_LAST_AT`, `SHEET_SYNC_LAST_RESULT`,
+  `SHEET_SYNC_ACTIVITY_CURSOR` settings.
+- `GOOGLE_OAUTH_BASE_URL` / `GOOGLE_SHEETS_BASE_URL` overrides so the sync path
+  is testable against a local mock.
+
+### Fixed
+- Network failures reaching Google now read "Could not reach Google … check the
+  internet connection / proxy" instead of a bare `fetch failed`.
+
+### Preserved
+- `worker/src/index.ts` and `src/lib/tracking.ts` untouched. Because
+  `tracking.ts` is pinned, its open/click updates are bridged in the scheduler
+  by comparing the tracking cursor before and after ingestion.
+
+### Verified
+Against a live PostgreSQL 18 instance and a mock Google API:
+- Full sync wrote 2 leads / 4 activity rows / 1 suppression and auto-created the
+  two missing tabs.
+- Every row emitted exactly as many cells as its header (27 / 6 / 5) — no
+  column shifting.
+- Deleting a lead removed it from the sheet on the next debounced write.
+- 8 status changes over 8s produced **1** sheet write; the final cell matched
+  the DB value.
+- 403 correctly raised `SheetPermissionError` with Editor guidance.
+- Token exchanges for one sync dropped from 9 to 1 after caching.
+
+## [Unreleased] — 2026-11-12 (v1.1)
 
 This release closes the outcome-tracking, analytics, sending-hygiene and pipeline-UX gaps
 reported against v1.0. Nothing from the original program was removed.

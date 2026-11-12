@@ -9,6 +9,7 @@ import {
   rememberDeletedLead,
 } from "@/lib/deleted-leads";
 import { filterSuppressed } from "@/lib/suppression";
+import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -112,6 +113,8 @@ export async function POST(request: Request) {
       { level: "success", stage: "import" }
     );
 
+    if (toInsert.length > 0) scheduleSheetSync();
+
     return Response.json({
       imported: toInsert.length,
       duplicates: existingSet.size,
@@ -151,6 +154,7 @@ export async function DELETE(request: Request) {
       invalidateDeletedLeadCache();
       await db.delete(leadVideos).where(inArray(leadVideos.leadId, found));
       await db.delete(leads).where(inArray(leads.id, found));
+      scheduleSheetSync();
     }
     await logActivity(`Deleted ${found.length} lead${found.length === 1 ? "" : "s"}`, {
       level: "warn",

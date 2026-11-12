@@ -97,9 +97,8 @@ export default function DashboardPage() {
   const drift = stats?.schemaDrift ?? [];
   const missingSetup: string[] = [];
   if (stats?.integrations && drift.length === 0) {
-    // YouTube is optional when the connected Sheet already supplies research.
-    if (!stats.integrations.youtube && !stats.integrations.sheetReuse)
-      missingSetup.push("YouTube API key or Sheet reuse mode");
+    // v1.2: the sheet is no longer a research source, so YouTube is required.
+    if (!stats.integrations.youtube) missingSetup.push("YouTube API key");
     if (!stats.integrations.gemini) missingSetup.push("Gemini API key");
     if (!stats.integrations.gmail) missingSetup.push("Gmail connection");
   }

@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { logActivity } from "@/lib/activity";
 import { invalidateDeletedLeadCache, rememberDeletedLead } from "@/lib/deleted-leads";
 import { isSuppressed } from "@/lib/suppression";
+import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
 
     await db.update(leads).set(patch).where(eq(leads.id, leadId));
+    scheduleSheetSync();
     const updated = (await db.select().from(leads).where(eq(leads.id, leadId)))[0];
     return Response.json({ lead: updated });
   } catch (e) {
@@ -111,6 +113,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     }
     await db.delete(leadVideos).where(eq(leadVideos.leadId, leadId));
     await db.delete(leads).where(eq(leads.id, leadId));
+    scheduleSheetSync();
     await logActivity(`Deleted lead #${leadId}`, { level: "warn", stage: "leads" });
     return Response.json({ deleted: true });
   } catch (e) {

@@ -110,7 +110,6 @@ export async function GET() {
           all[SETTING_KEYS.followupMaxCount] || String(DEFAULT_FOLLOWUP_MAX_COUNT),
         [SETTING_KEYS.promptTemplate]: all[SETTING_KEYS.promptTemplate] || DEFAULT_PROMPT_TEMPLATE,
         [SETTING_KEYS.sheetId]: all[SETTING_KEYS.sheetId] || "",
-        [SETTING_KEYS.sheetTab]: all[SETTING_KEYS.sheetTab] || "",
       },
     });
   } catch (e) {

@@ -22,8 +22,8 @@ const STAGES = [
     needs: "youtube" as const,
     eligible: (s: StatsPayload | null) =>
       (s?.counts.new ?? 0) +
-      // Thin sheet-imported leads also need enrichment when it is enabled.
-      (s?.integrations?.sheet && !s.integrations.sheetReuse ? (s?.enrichQueue ?? 0) : 0),
+      // Leads that never got deep metrics are always re-queued for research.
+      (s?.enrichQueue ?? 0),
   },
   {
     id: "generate",

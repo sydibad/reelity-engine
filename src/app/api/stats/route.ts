@@ -114,7 +114,6 @@ export async function GET() {
       geminiModel,
       sheetId,
       sheetServiceAccount,
-      sheetEnrich,
       llmProvider,
       localBaseUrl,
       localModel,
@@ -124,7 +123,6 @@ export async function GET() {
       getSetting(SETTING_KEYS.geminiModel),
       getSetting(SETTING_KEYS.sheetId),
       getSetting(SETTING_KEYS.sheetServiceAccount),
-      getSetting(SETTING_KEYS.sheetEnrichYoutube),
       getSetting(SETTING_KEYS.llmProvider),
       getSetting(SETTING_KEYS.localLlmBaseUrl),
       getSetting(SETTING_KEYS.localLlmModel),
@@ -173,8 +171,9 @@ export async function GET() {
         geminiModel: geminiModel || DEFAULT_GEMINI_MODEL,
         sendDailyLimit,
         sheet: Boolean(sheetId && sheetServiceAccount),
-        // Reuse-only mode only when the user explicitly disabled enrichment.
-        sheetReuse: Boolean(sheetId && sheetServiceAccount) && sheetEnrich === "false",
+        // v1.2: the sheet is an output mirror, so "reuse sheet research" mode
+        // no longer exists — research always deep-enriches.
+        sheetReuse: false,
       },
     });
   } catch (e) {

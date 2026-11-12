@@ -7,8 +7,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Copy,
-  DownloadCloud,
-  Eye,
   Loader2,
   PlayCircle,
   RefreshCcw,
@@ -20,10 +18,14 @@ import { ActivityFeed } from "@/components/activity-feed";
 
 interface SheetConfig {
   configured: boolean;
+  enabled: boolean;
   serviceAccountEmail: string | null;
   sheetId: string;
-  sheetTab: string;
-  enrichYoutube: boolean;
+  lastAt: string | null;
+  lastResult: string | null;
+  lastError: string | null;
+  /** Tabs the Postgres → Sheets mirror maintains. */
+  tabs: { leads: string; activity: string; suppressions: string };
 }
 
 interface RunSummary {
@@ -57,13 +59,6 @@ interface ScheduleState {
   autoSend: AutoSendState;
 }
 
-interface PreviewData {
-  headers: string[];
-  totalRows: number;
-  detected: { videoUrl: string | null; channelName: string | null; email: string | null };
-  sample: Array<{ channel: string; video: string; email: string }>;
-}
-
 function Result({ result }: { result: { ok: boolean; text: string } | null }) {
   if (!result) return null;
   return (
@@ -90,8 +85,7 @@ export default function SourcePage() {
   const [sched, setSched] = useState<ScheduleState | null>(null);
   const [sa, setSa] = useState("");
   const [sheetId, setSheetId] = useState("");
-  const [sheetTab, setSheetTab] = useState("");
-  const [enrichYoutube, setEnrichYoutube] = useState(false);
+  const [syncEnabled, setSyncEnabled] = useState(false);
   const [time, setTime] = useState("07:00");
   const [autoSend, setAutoSend] = useState<AutoSendState>({
     enabled: false,
@@ -101,7 +95,11 @@ export default function SourcePage() {
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [preview, setPreview] = useState<PreviewData | null>(null);
+  const [lastSync, setLastSync] = useState<{ at: string | null; result: string | null; error: string | null }>({
+    at: null,
+    result: null,
+    error: null,
+  });
   const [copied, setCopied] = useState(false);
   const [missingMetrics, setMissingMetrics] = useState(0);
 
@@ -112,8 +110,8 @@ export default function SourcePage() {
     ]);
     setCfg(c);
     setSheetId((v) => v || c.sheetId || "");
-    setSheetTab((v) => v || c.sheetTab || "");
-    setEnrichYoutube(Boolean(c.enrichYoutube));
+    setSyncEnabled(Boolean(c.enabled));
+    setLastSync({ at: c.lastAt ?? null, result: c.lastResult ?? null, error: c.lastError ?? null });
     setSched(s);
     try {
       const m = await fetch("/api/leads/requeue").then((r) => r.json());
@@ -151,15 +149,14 @@ export default function SourcePage() {
         action: "save",
         serviceAccount: sa,
         sheetId,
-        sheetTab,
-        enrichYoutube,
+        enabled: syncEnabled,
       });
       if (d.error) setMsg({ ok: false, text: d.error });
       else {
         setMsg({
           ok: true,
           text: d.serviceAccountEmail
-            ? `Saved. Service account: ${d.serviceAccountEmail}\nMake sure the sheet is shared with that address.`
+            ? `Saved. Service account: ${d.serviceAccountEmail}\nShare the spreadsheet with that address as Editor (Viewer is not enough to write).`
             : "Saved.",
         });
         setSa("");
@@ -170,40 +167,26 @@ export default function SourcePage() {
     }
   };
 
-  const testSheet = async () => {
-    setBusy("preview");
+  const syncNow = async () => {
+    setBusy("sync");
     setMsg(null);
     try {
-      const d = await post("/api/sheets", { action: "preview" });
+      const d = await post("/api/sheets", { action: "sync" });
       if (!d.ok) {
-        setMsg({ ok: false, text: d.error });
-        setPreview(null);
+        setMsg({ ok: false, text: d.error ?? "Sync failed" });
+      } else if (d.skipped) {
+        setMsg({ ok: false, text: d.error ?? "Sync skipped — turn it on and save first." });
       } else {
-        setPreview(d);
-        setMsg({
-          ok: true,
-          text: `Connected — ${d.totalRows} data rows found. Matched "Video URL" → "${d.detected.videoUrl}".`,
-        });
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const importNow = async () => {
-    setBusy("import");
-    setMsg(null);
-    try {
-      const d = await post("/api/sheets", { action: "import" });
-      if (!d.ok) setMsg({ ok: false, text: d.error });
-      else
+        const created: string[] = d.tabsCreated ?? [];
         setMsg({
           ok: true,
           text:
-            `Scanned ${d.scannedRows} rows → imported ${d.imported} new lead(s), ` +
-            `${d.duplicates} already known, ${d.withEmail} arrived with an email, ` +
-            `${d.reusedSheetResearch} reused existing research (0 duplicate YouTube units).`,
+            `Synced to the sheet in ${d.durationMs}ms — ${d.leads} leads, ` +
+            `${d.suppressions} suppressions, ${d.activity} activity rows.` +
+            (created.length ? ` Created tab(s): ${created.join(", ")}.` : ""),
         });
+      }
+      await load();
     } finally {
       setBusy(null);
     }
@@ -314,7 +297,8 @@ export default function SourcePage() {
                 Google Cloud → enable <span className="text-zinc-300">Google Sheets API</span> → IAM
                 &amp; Admin → Service Accounts → create one → Keys → Add key → JSON. Paste the whole
                 file below, then <span className="text-zinc-300">share your sheet</span> with the
-                service account email (Viewer is enough).
+                service account email as <span className="text-signal">Editor</span> — the app
+                writes to it now, and Viewer access fails with a 403.
               </span>
             </div>
 
@@ -366,37 +350,29 @@ export default function SourcePage() {
               />
             </div>
 
-            <div className="mt-3">
-              <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
-                Tab name <span className="text-zinc-700">· optional, defaults to the first tab</span>
-              </div>
-              <input
-                value={sheetTab}
-                onChange={(e) => setSheetTab(e.target.value)}
-                placeholder="Leads"
-                className="w-full border border-line bg-void px-3 py-2 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
-              />
-            </div>
-
             <div className="mt-4 border border-line bg-panel2 px-4 py-3">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <div className="text-[13px] font-medium text-zinc-200">
-                    Enrich with latest 20 YouTube videos
+                    Mirror leads into this spreadsheet
                   </div>
                   <div className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">
-                    ON (recommended): per new lead, pull the last 20 videos from the YouTube API —
-                    description, median views, uploads/week, trend, and a Shorts/long-form split.
-                    ~4 units/lead. OFF: reuse only what the Sheet already has (thinner emails).
+                    ON: Postgres is the source of truth, the sheet is a live view of it.
+                    The app rewrites three tabs —{" "}
+                    <span className="text-zinc-400">{cfg?.tabs?.leads ?? "Leads"}</span>,{" "}
+                    <span className="text-zinc-400">{cfg?.tabs?.activity ?? "Activity"}</span> and{" "}
+                    <span className="text-zinc-400">{cfg?.tabs?.suppressions ?? "Suppressions"}</span> — after
+                    every lead change, plus a 30-minute reconciliation. Edits made in the sheet are
+                    NOT read back; the next sync overwrites them.
                   </div>
                 </div>
-                <Toggle checked={enrichYoutube} onChange={setEnrichYoutube} />
+                <Toggle checked={syncEnabled} onChange={setSyncEnabled} />
               </div>
               <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em]">
-                {enrichYoutube ? (
-                  <span className="text-signal">Mode: deep enrichment · ~4 API units / lead · Shorts separated</span>
+                {syncEnabled ? (
+                  <span className="text-signal">Mode: app → sheet · sheet is read-only output</span>
                 ) : (
-                  <span className="text-warn">Mode: reuse sheet research · thin data, weaker AI qualification</span>
+                  <span className="text-warn">Mode: off · the sheet will not be updated</span>
                 )}
               </div>
             </div>
@@ -420,42 +396,33 @@ export default function SourcePage() {
               </div>
             )}
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <Btn variant="accent" loading={busy === "save"} onClick={saveSheet}>
                 <Save className="h-3.5 w-3.5" /> Save
               </Btn>
-              <Btn loading={busy === "preview"} onClick={testSheet} disabled={!cfg?.configured}>
-                <Eye className="h-3.5 w-3.5" /> Test &amp; preview
+              <Btn
+                variant="lime"
+                loading={busy === "sync"}
+                onClick={syncNow}
+                disabled={!cfg?.configured || !syncEnabled}
+              >
+                <RefreshCcw className="h-3.5 w-3.5" /> Sync now
               </Btn>
-              <Btn variant="lime" loading={busy === "import"} onClick={importNow} disabled={!cfg?.configured}>
-                <DownloadCloud className="h-3.5 w-3.5" /> Import new rows
-              </Btn>
+              {cfg?.lastAt && (
+                <span className="font-mono text-[10px] text-zinc-500">
+                  Last sync {new Date(cfg.lastAt).toLocaleString()}
+                  {cfg.lastResult ? ` · ${cfg.lastResult}` : ""}
+                </span>
+              )}
             </div>
 
-            {preview && (
-              <div className="mt-4 border border-line">
-                <div className="border-b border-line bg-panel2 px-3 py-2 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
-                  Preview · first {preview.sample.length} of {preview.totalRows} rows
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="font-mono text-[9px] uppercase tracking-[0.15em] text-zinc-600">
-                        <th className="px-3 py-2">Channel</th>
-                        <th className="px-3 py-2">Video URL</th>
-                        <th className="px-3 py-2">Email</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.sample.map((r, i) => (
-                        <tr key={i} className="border-t border-line/60 font-mono text-[10px]">
-                          <td className="max-w-[140px] truncate px-3 py-2 text-zinc-300">{r.channel || "—"}</td>
-                          <td className="max-w-[180px] truncate px-3 py-2 text-zinc-500">{r.video || "—"}</td>
-                          <td className="max-w-[160px] truncate px-3 py-2 text-signal">{r.email || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            {lastSync.error && (
+              <div className="mt-3 border border-danger/40 bg-danger/5 px-4 py-3">
+                <div className="flex items-start gap-2">
+                  <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                  <div className="font-mono text-[10px] leading-relaxed text-danger/90">
+                    {lastSync.error}
+                  </div>
                 </div>
               </div>
             )}
@@ -535,7 +502,7 @@ export default function SourcePage() {
                 </div>
                 <div className="mt-2 grid grid-cols-5 gap-2 text-center">
                   {[
-                    { l: "Sheet", v: last.imported },
+                    { l: "Mirrored", v: 1 },
                     { l: "Discovered", v: last.discovered ?? 0 },
                     { l: "Researched", v: last.researched },
                     { l: "Written", v: last.written },

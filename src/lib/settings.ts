@@ -26,10 +26,6 @@ export const SETTING_KEYS = {
   // Google Sheets lead source
   sheetServiceAccount: "GOOGLE_SERVICE_ACCOUNT_JSON",
   sheetId: "SHEET_ID",
-  sheetTab: "SHEET_TAB",
-  // false (default) = reuse metrics already in the sheet and skip YouTube.
-  // true = call YouTube to add the latest 20 videos and trend analytics.
-  sheetEnrichYoutube: "SHEET_ENRICH_YOUTUBE",
   // Daily automation
   scheduleEnabled: "SCHEDULE_ENABLED",
   scheduleTime: "SCHEDULE_TIME",
@@ -68,6 +64,14 @@ export const SETTING_KEYS = {
   autoFollowUpEnabled: "AUTO_FOLLOW_UP_ENABLED",
   followupDelayDays: "FOLLOWUP_DELAY_DAYS",
   followupMaxCount: "FOLLOWUP_MAX_COUNT",
+  // Sheet sync (v1.2) — the spreadsheet is now an OUTPUT mirror of Postgres.
+  // The old `sheetTab` / `sheetEnrichYoutube` keys belonged to the removed
+  // import direction; they are intentionally left in place so existing users'
+  // stored values survive, but nothing reads them any more.
+  sheetSyncEnabled: "SHEET_SYNC_ENABLED",
+  sheetSyncLastAt: "SHEET_SYNC_LAST_AT",
+  sheetSyncLastResult: "SHEET_SYNC_LAST_RESULT",
+  sheetSyncActivityCursor: "SHEET_SYNC_ACTIVITY_CURSOR",
   warmupEnabled: "WARMUP_ENABLED",
   hunterApiKey: "HUNTER_API_KEY",
 } as const;

@@ -3,6 +3,7 @@ import { leads } from "@/db/schema";
 import { and, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { logActivity } from "@/lib/activity";
 import { describeError } from "@/lib/errors";
+import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
       .update(leads)
       .set({ status: "new", error: null, updatedAt: new Date() })
       .where(where);
+    scheduleSheetSync();
 
     await logActivity(
       `${targets.length} lead${targets.length === 1 ? "" : "s"} requeued for YouTube enrichment ` +

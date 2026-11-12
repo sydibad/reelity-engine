@@ -70,27 +70,42 @@ npm run dev
 
 ## 4b. Connect your Google Sheet (Sheet & Schedule page)
 
+The sheet is now an **output**, not an input: the app mirrors its database into
+it, so you get a live spreadsheet of every lead, its status and its tracking
+data. Nothing is imported from the sheet any more.
+
 1. Google Cloud (same project) → enable **Google Sheets API**.
 2. IAM & Admin → **Service Accounts** → Create → name it `reelity-outbound` → Done.
 3. Open it → **Keys** → Add key → Create new key → **JSON** → downloads a file.
-4. In the app → **Sheet & Schedule** → paste the entire JSON file contents → paste your spreadsheet URL → (optional) tab name → **Save**.
-5. The page then shows the service account email (`...iam.gserviceaccount.com`). Copy it → open your Google Sheet → **Share** → paste → **Viewer** → Send.
-6. Hit **Test & preview** — you should see your first 5 rows.
+4. In the app → **Sheet & Schedule** → paste the entire JSON file contents → paste your spreadsheet URL → **Save**.
+5. The page then shows the service account email (`...iam.gserviceaccount.com`). Copy it → open your Google Sheet → **Share** → paste → **Editor** → Send.
 
-Column matching is automatic and tolerant of reordering/renaming. For your current export it reuses: `Channel Name`, `Channel URL`, `Subscribers`, `Total Channel Views`, `Video Count`, `Country`, `Video Title`, `Video URL`, `Video Views`, `Video Likes`, `Video Comments`, `Published Date`, `Duration`, and `Email 1/2/3` (first valid email wins).
+   > **Editor, not Viewer.** The app writes to the sheet now. Viewer access
+   > fails with a permission error.
 
-**Default/recommended: "Reuse sheet research".** Imported rows jump straight to Gemini. There is no duplicate YouTube API call and no second collection of the same metrics. The qualifying video is stored as the research evidence Gemini uses.
+6. Flip **Mirror leads into this spreadsheet** on → **Save** → **Sync now**.
 
-Optional: turn on **"Enrich with latest 20 YouTube videos"** only if you want data that is *not* in the sheet: median views across recent uploads, upload frequency, recent trend, and top/worst recent video. This costs ~4 YouTube API units per lead.
+The app maintains three tabs in that spreadsheet, creating them if missing:
 
-Re-importing is always safe: dedupe is by YouTube video ID, so only genuinely new rows are added.
+| Tab | Contents |
+|---|---|
+| `Leads` | every lead: status, approved, channel, video, email, niche, score, variant, tags, subject, copy, sender, and all sent/opened/clicked/replied/bounced/unsubscribed timestamps |
+| `Activity` | the running activity log (appended, never rewritten) |
+| `Suppressions` | bounced and unsubscribed addresses |
+
+The mirror updates **after every lead change**, debounced so a burst of changes
+becomes one write, with a 30-minute reconciliation pass as a safety net.
+
+**Edits made in the spreadsheet are not read back.** The app overwrites those
+tabs on every sync, so treat the sheet as read-only. Use it for filtering,
+sharing and reporting — change leads in the app.
 
 ## 4c. Turn on the daily automation
 
 On the same page: set a time (24h), flip **Run every day** on. At that time the engine runs unattended:
 
 ```
-sync sheet → research every new lead → write every email → stop
+mirror sheet → research every new lead → write every email → stop
 ```
 
 It deliberately stops at the review gate — nothing is drafted or sent without your approval. **Run now** triggers the same sequence on demand.
