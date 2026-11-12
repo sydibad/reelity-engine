@@ -7,8 +7,17 @@
     "/api/discovery": {
       "maxDuration": 600
     },
+    "/api/followups": {
+      "maxDuration": 120
+    },
+    "/api/hunter/find": {
+      "maxDuration": 30
+    },
     "/api/pipeline": {
       "maxDuration": 300
+    },
+    "/api/replies": {
+      "maxDuration": 120
     },
     "/api/settings/test": {
       "maxDuration": 60
