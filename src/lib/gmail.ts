@@ -8,10 +8,16 @@ import {
   SETTING_KEYS,
 } from "./settings";
 
+/** The readonly scope is what reply / bounce / unsubscribe polling needs. */
+export const REPLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+
+// gmail.readonly is REQUIRED for reply, bounce and unsubscribe detection.
+// If a stored grant predates it, the user must reconnect Gmail (the Settings
+// page and /api/replies surface this).
 export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/gmail.send",
-  "https://www.googleapis.com/auth/gmail.readonly",
+  REPLY_SCOPE,
 ].join(" ");
 
 export interface GmailTokens {
@@ -19,6 +25,18 @@ export interface GmailTokens {
   refresh_token?: string;
   expiry_date: number; // epoch ms
   email?: string;
+  /** Space-separated scopes Google actually granted (from the token response). */
+  scope?: string;
+}
+
+/** True when the stored grant includes the readonly scope (i.e. reply polling works). */
+export async function hasReplyScope(): Promise<boolean> {
+  const tokens = await getGmailTokens();
+  if (!tokens) return false;
+  // Older grants did not persist `scope`; treat as unknown → assume missing so
+  // the UI keeps asking for a reconnect instead of silently showing zeros.
+  if (!tokens.scope) return false;
+  return tokens.scope.includes(REPLY_SCOPE);
 }
 
 export async function getGmailTokens(): Promise<GmailTokens | null> {
@@ -82,6 +100,7 @@ export async function exchangeCode(code: string, origin: string): Promise<string
     access_token: data.access_token,
     refresh_token: data.refresh_token,
     expiry_date: Date.now() + (data.expires_in ?? 3600) * 1000,
+    scope: typeof data.scope === "string" ? data.scope : undefined,
   };
   tokens.email = (await fetchGmailProfileEmail(tokens.access_token)) ?? undefined;
   await setSetting(SETTING_KEYS.gmailTokens, JSON.stringify(tokens));

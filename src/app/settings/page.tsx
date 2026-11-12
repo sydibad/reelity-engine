@@ -5,23 +5,40 @@ import {
   CheckCircle2,
   CircleAlert,
   Clapperboard,
-  Cpu,
   Loader2,
   Mail,
+  MailCheck,
   Plug,
+  Plus,
   RotateCcw,
   Save,
-  Sparkles,
+  ShieldAlert,
+  Tags,
+  Target,
+  Trash2,
   Unplug,
+  Users,
   Zap,
 } from "lucide-react";
-import { Btn, cx, Panel, PanelHeader } from "@/components/ui";
+import { Btn, cx, Panel, PanelHeader, Toggle } from "@/components/ui";
+
+interface VariantDefinition {
+  id: string;
+  name: string;
+  instruction: string;
+  subjectInstruction: string;
+  subjectPrefix: string;
+  enabled: boolean;
+}
 
 interface SettingsPayload {
   secrets: Record<string, string | null>;
   gmailConnected: boolean;
   gmailEmail: string | null;
+  gmailReplyScope?: boolean;
+  gmailNeedsReconnect?: boolean;
   values: Record<string, string>;
+  variants?: Record<string, VariantDefinition>;
 }
 
 const K = {
@@ -39,7 +56,21 @@ const K = {
   trackApiKey: "TRACKING_API_KEY",
   openTracking: "OPEN_TRACKING_ENABLED",
   clickTracking: "CLICK_TRACKING_ENABLED",
+  replyTracking: "REPLY_TRACKING_ENABLED",
   hunterKey: "HUNTER_API_KEY",
+  publicUrl: "PUBLIC_APP_URL",
+  abEnabled: "AB_TEST_ENABLED",
+  senderPool: "SENDER_POOL",
+  senderRotation: "SENDER_ROTATION_ENABLED",
+  autoSendEnabled: "AUTO_SEND_ENABLED",
+  autoSendInterval: "AUTO_SEND_INTERVAL_MIN",
+  autoSendStart: "AUTO_SEND_START_HOUR",
+  autoSendEnd: "AUTO_SEND_END_HOUR",
+  followupEnabled: "AUTO_FOLLOW_UP_ENABLED",
+  followupDelay: "FOLLOWUP_DELAY_DAYS",
+  followupMax: "FOLLOWUP_MAX_COUNT",
+  localBase: "LOCAL_LLM_BASE_URL",
+  localModel: "LOCAL_LLM_MODEL",
 };
 
 function SecretInput({
@@ -86,6 +117,18 @@ function TestResult({ result }: { result: { ok: boolean; text: string } | null }
   );
 }
 
+interface SuppressionItem {
+  email: string;
+  reason: string;
+  note: string | null;
+  ts: string;
+}
+
+interface TagSummary {
+  tag: string;
+  count: number;
+}
+
 export default function SettingsPage() {
   const [data, setData] = useState<SettingsPayload | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -96,39 +139,94 @@ export default function SettingsPage() {
   const [redirectUri, setRedirectUri] = useState("");
   const [defaultPrompt, setDefaultPrompt] = useState("");
 
+  // A/B variants
+  const [variants, setVariants] = useState<Record<string, VariantDefinition>>({});
+  const [savingVariants, setSavingVariants] = useState(false);
+
+  // Suppression
+  const [suppressions, setSuppressions] = useState<SuppressionItem[]>([]);
+  const [newSuppression, setNewSuppression] = useState("");
+
+  // Tags
+  const [customTags, setCustomTags] = useState<string[]>([]);
+  const [usedTags, setUsedTags] = useState<TagSummary[]>([]);
+  const [newTag, setNewTag] = useState("");
+
+  // Follow-ups
+  const [followups, setFollowups] = useState<{
+    enabled: boolean;
+    delayDays: number;
+    maxCount: number;
+    due: number;
+    eligible: number;
+  } | null>(null);
+
+  // Replies
+  const [replySync, setReplySync] = useState<{ lastSyncAt: string | null; genuine: number } | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
   const load = useCallback(async () => {
     const res = await fetch("/api/settings");
     const d = await res.json();
     setData(d);
     setDefaultPrompt(d.values[K.prompt] ?? "");
+    setVariants(d.variants ?? {});
     setForm((f) => ({
       ...f,
       [K.geminiModel]: f[K.geminiModel] ?? d.values[K.geminiModel] ?? "",
       [K.geminiRpm]: f[K.geminiRpm] ?? d.values[K.geminiRpm] ?? "",
       [K.geminiBatch]: f[K.geminiBatch] ?? d.values[K.geminiBatch] ?? "",
       LLM_PROVIDER: f.LLM_PROVIDER ?? d.values.LLM_PROVIDER ?? "gemini",
-      LOCAL_LLM_BASE_URL: f.LOCAL_LLM_BASE_URL ?? d.values.LOCAL_LLM_BASE_URL ?? "",
-      LOCAL_LLM_MODEL: f.LOCAL_LLM_MODEL ?? d.values.LOCAL_LLM_MODEL ?? "",
+      [K.localBase]: f[K.localBase] ?? d.values[K.localBase] ?? "",
+      [K.localModel]: f[K.localModel] ?? d.values[K.localModel] ?? "",
       LOCAL_LLM_API_KEY: f.LOCAL_LLM_API_KEY ?? d.values.LOCAL_LLM_API_KEY ?? "",
       [K.trackDomain]: f[K.trackDomain] ?? d.values[K.trackDomain] ?? "",
-      [K.trackApiKey]: f[K.trackApiKey] ?? d.values[K.trackApiKey] ?? "",
-      [K.openTracking]: f[K.openTracking] ?? d.values[K.openTracking] ?? "",
-      [K.clickTracking]: f[K.clickTracking] ?? d.values[K.clickTracking] ?? "",
+      [K.openTracking]: f[K.openTracking] ?? d.values[K.openTracking] ?? "false",
+      [K.clickTracking]: f[K.clickTracking] ?? d.values[K.clickTracking] ?? "false",
+      [K.replyTracking]: f[K.replyTracking] ?? d.values[K.replyTracking] ?? "false",
       [K.hunterKey]: f[K.hunterKey] ?? d.values[K.hunterKey] ?? "",
       [K.senderName]: f[K.senderName] ?? d.values[K.senderName] ?? "",
       [K.sendLimit]: f[K.sendLimit] ?? d.values[K.sendLimit] ?? "",
       [K.prompt]: f[K.prompt] ?? d.values[K.prompt] ?? "",
+      [K.publicUrl]: f[K.publicUrl] ?? d.values[K.publicUrl] ?? "",
+      [K.abEnabled]: f[K.abEnabled] ?? d.values[K.abEnabled] ?? "true",
+      [K.senderPool]: f[K.senderPool] ?? d.values[K.senderPool] ?? "",
+      [K.senderRotation]: f[K.senderRotation] ?? d.values[K.senderRotation] ?? "false",
+      [K.autoSendInterval]: f[K.autoSendInterval] ?? d.values[K.autoSendInterval] ?? "5",
+      [K.autoSendStart]: f[K.autoSendStart] ?? d.values[K.autoSendStart] ?? "9",
+      [K.autoSendEnd]: f[K.autoSendEnd] ?? d.values[K.autoSendEnd] ?? "17",
+      [K.followupEnabled]: f[K.followupEnabled] ?? d.values[K.followupEnabled] ?? "false",
+      [K.followupDelay]: f[K.followupDelay] ?? d.values[K.followupDelay] ?? "4",
+      [K.followupMax]: f[K.followupMax] ?? d.values[K.followupMax] ?? "2",
     }));
+  }, []);
+
+  const loadExtras = useCallback(async () => {
+    const [sup, tags, fu, replies] = await Promise.all([
+      fetch("/api/suppressions").then((r) => r.json()).catch(() => ({ items: [] })),
+      fetch("/api/tags").then((r) => r.json()).catch(() => ({ custom: [], used: [] })),
+      fetch("/api/followups").then((r) => r.json()).catch(() => null),
+      fetch("/api/replies").then((r) => r.json()).catch(() => null),
+    ]);
+    setSuppressions(sup.items ?? []);
+    setCustomTags(tags.custom ?? []);
+    setUsedTags(tags.used ?? []);
+    if (fu && !fu.error) setFollowups(fu);
+    if (replies && !replies.error) setReplySync(replies.stats ?? null);
   }, []);
 
   useEffect(() => {
     setRedirectUri(`${window.location.origin}/api/gmail/callback`);
     const params = new URLSearchParams(window.location.search);
     const gmail = params.get("gmail");
-    if (gmail === "connected") setFlash("Gmail connected successfully. Drafts and sending are live.");
+    if (gmail === "connected")
+      setFlash(
+        "Gmail connected successfully. Reply, bounce and unsubscribe detection are now live — this connection requested the gmail.readonly scope."
+      );
     if (gmail === "error") setFlash("Gmail connection failed — check client ID/secret and redirect URI.");
     if (gmail === "missing_credentials") setFlash("Save your Gmail client ID and secret first, then connect.");
     load();
+    loadExtras();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -145,13 +243,21 @@ export default function SettingsPage() {
       const d = await res.json();
       if (!res.ok) setFlash(d.error ?? "Save failed");
       else {
-        setFlash("Saved. Secrets are stored in your local database, never in the browser bundle.");
-        setForm((f) => ({ ...f, [K.yt]: "", [K.gemini]: "", [K.gmailId]: "", [K.gmailSecret]: "" }));
+        setFlash("Saved to the database. Form values override .env for every setting shown here.");
+        setForm((f) => ({
+          ...f,
+          [K.yt]: "",
+          [K.gemini]: "",
+          [K.gmailId]: "",
+          [K.gmailSecret]: "",
+          [K.trackApiKey]: "",
+          [K.hunterKey]: "",
+        }));
         await load();
       }
     } finally {
       setSaving(false);
-      setTimeout(() => setFlash(null), 5000);
+      setTimeout(() => setFlash(null), 6000);
     }
   };
 
@@ -183,10 +289,144 @@ export default function SettingsPage() {
     await load();
   };
 
+  const saveVariants = async () => {
+    setSavingVariants(true);
+    try {
+      const res = await fetch("/api/variants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save",
+          variants,
+          enabled: (form[K.abEnabled] ?? "true") === "true",
+        }),
+      });
+      const d = await res.json();
+      if (d.error) setFlash(d.error);
+      else {
+        setVariants(d.variants ?? variants);
+        setFlash("A/B variants saved. New leads get assigned 50/50 at generation time.");
+      }
+    } finally {
+      setSavingVariants(false);
+      setTimeout(() => setFlash(null), 5000);
+    }
+  };
+
+  const backfill = async () => {
+    const res = await fetch("/api/variants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "backfill" }),
+    });
+    const d = await res.json();
+    setFlash(d.error ? d.error : `Assigned variants to ${d.assigned ?? 0} existing lead(s).`);
+  };
+
+  const addSuppression = async () => {
+    if (!newSuppression.trim()) return;
+    const res = await fetch("/api/suppressions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: newSuppression.trim(), reason: "manual" }),
+    });
+    const d = await res.json();
+    if (d.error) setFlash(d.error);
+    else {
+      setSuppressions(d.items ?? []);
+      setNewSuppression("");
+    }
+  };
+
+  const removeSuppression = async (email: string) => {
+    const res = await fetch("/api/suppressions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ remove: email }),
+    });
+    const d = await res.json();
+    if (!d.error) setSuppressions((s) => s.filter((x) => x.email !== email));
+  };
+
+  const addTag = async () => {
+    if (!newTag.trim()) return;
+    const res = await fetch("/api/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add", tag: newTag.trim() }),
+    });
+    const d = await res.json();
+    if (!d.error) {
+      setCustomTags(d.custom ?? []);
+      setUsedTags(d.used ?? []);
+      setNewTag("");
+    }
+  };
+
+  const removeTag = async (tag: string) => {
+    const res = await fetch("/api/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "remove", tag }),
+    });
+    const d = await res.json();
+    if (!d.error) {
+      setCustomTags(d.custom ?? []);
+      setUsedTags(d.used ?? []);
+    }
+  };
+
+  const saveFollowups = async (enabled: boolean) => {
+    const res = await fetch("/api/followups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save",
+        enabled,
+        delayDays: parseInt(form[K.followupDelay] ?? "4", 10) || 4,
+        maxCount: parseInt(form[K.followupMax] ?? "2", 10) || 2,
+      }),
+    });
+    const d = await res.json();
+    if (d.error) setFlash(d.error);
+    else {
+      setFollowups(d);
+      set(K.followupEnabled, enabled ? "true" : "false");
+      setFlash(enabled ? "Follow-ups enabled." : "Follow-up settings saved.");
+    }
+  };
+
+  const runReplySync = async () => {
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/replies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync" }),
+      });
+      const d = await res.json();
+      if (d.error) setFlash(d.error);
+      else {
+        const r = d.result ?? {};
+        setFlash(
+          `Reply sync: ${r.genuineReplies ?? 0} replies · ${r.autoReplies ?? 0} auto · ${
+            r.outOfOffice ?? 0
+          } OOO · ${r.hardBounces ?? 0} hard/${r.softBounces ?? 0} soft bounces · ${
+            r.unsubscribes ?? 0
+          } unsubscribes (${r.scanned ?? 0} scanned, ${r.duplicates ?? 0} already seen)`
+        );
+      }
+      await loadExtras();
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setFlash(null), 8000);
+    }
+  };
+
   const field = (
     label: string,
     key: string,
-    opts: { masked?: string | null; secret?: boolean; hint?: string; mono?: boolean } = {}
+    opts: { masked?: string | null; secret?: boolean; hint?: string } = {}
   ) => (
     <div className="mt-3">
       <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">{label}</div>
@@ -200,6 +440,27 @@ export default function SettingsPage() {
         />
       )}
       {opts.hint && <div className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">{opts.hint}</div>}
+    </div>
+  );
+
+  const toggleRow = (
+    label: string,
+    sub: string,
+    key: string,
+    onChange?: (v: boolean) => void
+  ) => (
+    <div className="flex items-center justify-between border border-line bg-panel2 px-3 py-2.5">
+      <div>
+        <div className="text-[12px] font-medium text-zinc-200">{label}</div>
+        <div className="mt-0.5 font-mono text-[9px] text-zinc-600">{sub}</div>
+      </div>
+      <Toggle
+        checked={form[key] === "true"}
+        onChange={(v) => {
+          set(key, v ? "true" : "false");
+          onChange?.(v);
+        }}
+      />
     </div>
   );
 
@@ -219,9 +480,32 @@ export default function SettingsPage() {
         </Btn>
       </div>
 
+      {/* Precedence notice */}
+      <div className="mt-4 border border-warn/30 bg-warn/5 px-4 py-3 font-mono text-[10px] leading-relaxed text-warn/90">
+        <span className="font-semibold">These values are saved to the database and override .env.</span>{" "}
+        If you also set a variable in <span className="text-warn">.env</span>, the value shown and saved
+        on this page wins. Leave a field blank to fall back to .env. Secrets are never shown in full —
+        only a masked preview.
+      </div>
+
       {flash && (
         <div className="animate-fade-up mt-4 border border-line2 bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200">
           {flash}
+        </div>
+      )}
+
+      {data?.gmailNeedsReconnect && (
+        <div className="mt-4 flex items-start gap-3 border border-danger/50 bg-danger/10 px-4 py-3">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+          <div className="font-mono text-[10px] leading-relaxed text-danger">
+            <span className="font-semibold">
+              Gmail must be reconnected before reply tracking can work.
+            </span>{" "}
+            The stored grant does not include the <span className="font-semibold">gmail.readonly</span>{" "}
+            scope, which reply, bounce and unsubscribe detection require. Click{" "}
+            <span className="font-semibold">Reconnect Gmail</span> below and approve the read access
+            request.
+          </div>
         </div>
       )}
 
@@ -246,7 +530,7 @@ export default function SettingsPage() {
               <span>
                 console.cloud.google.com → create project → enable{" "}
                 <span className="text-zinc-300">YouTube Data API v3</span> → Credentials → Create API
-                key. Optional when Sheet reuse mode is active. Enable it only for 20-video enrichment (median views, cadence, and trend). Default 10,000 units/day; ~4 units per enriched lead.
+                key. Optional when Sheet reuse mode is active.
               </span>
             </div>
             {field("API key", K.yt, { secret: true, masked: data?.secrets[K.yt] })}
@@ -275,102 +559,55 @@ export default function SettingsPage() {
             }
           />
           <div className="p-4">
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: "gemini", label: "Gemini (cloud)" },
-                { id: "local", label: "Local model" },
-              ].map((p) => (
+            <div className="flex gap-2">
+              {(
+                [
+                  ["gemini", "Gemini (cloud)"],
+                  ["local", "Local model"],
+                ] as const
+              ).map(([id, label]) => (
                 <button
-                  key={p.id}
-                  onClick={() => set("LLM_PROVIDER", p.id)}
+                  key={id}
+                  onClick={() => set("LLM_PROVIDER", id)}
                   className={cx(
-                    "cursor-pointer border px-3 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors",
-                    (form.LLM_PROVIDER ?? "gemini") === p.id
-                      ? "border-accent bg-accent/10 text-accent"
+                    "cursor-pointer border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em]",
+                    (form.LLM_PROVIDER ?? "gemini") === id
+                      ? "border-line2 bg-panel2 text-white"
                       : "border-line text-zinc-500 hover:text-zinc-300"
                   )}
                 >
-                  {p.label}
+                  {label}
                 </button>
               ))}
             </div>
 
-            {(form.LLM_PROVIDER ?? "gemini") === "local" ? (
+            {(form.LLM_PROVIDER ?? "gemini") === "gemini" ? (
               <>
-                <div className="mt-3 flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
-                  <Cpu className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span>
-                    Any OpenAI-compatible server on your own hardware — no quotas, no rate limits,
-                    no per-request cost. Each prospect is sent one at a time so small models follow
-                    the rules.
-                  </span>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {[
-                    { label: "LM Studio", url: "http://localhost:1234/v1", model: "llama-3.1-8b-instruct" },
-                    { label: "Ollama", url: "http://localhost:11434/v1", model: "mistral" },
-                    { label: "koboldcpp", url: "http://localhost:5001/v1", model: "phi-3-mini" },
-                  ].map((p) => (
-                    <button
-                      key={p.label}
-                      onClick={() => {
-                        set("LOCAL_LLM_BASE_URL", p.url);
-                        set("LOCAL_LLM_MODEL", p.model);
-                      }}
-                      className="cursor-pointer border border-line px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-400 transition-colors hover:border-accent hover:text-accent"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                {field("Server base URL", "LOCAL_LLM_BASE_URL", {
-                  hint: "LM Studio 1234 · Ollama 11434 · koboldcpp 5001. If the model runs on another machine, use that machine's LAN IP (e.g. http://192.168.1.42:1234/v1).",
-                })}
-                {field("Model name", "LOCAL_LLM_MODEL", {
-                  hint: 'Must match the server exactly, e.g. "llama-3.1-8b-instruct" or "mistral". Press Test — on failure it lists the names the server actually has.',
-                })}
-                {field("API key (optional)", "LOCAL_LLM_API_KEY", {
-                  hint: "LM Studio may require any non-empty string. Ollama and koboldcpp ignore it.",
-                })}
-                <div className="mt-3">
-                  <Btn onClick={() => test("local")} loading={testing === "local"} disabled={!form.LOCAL_LLM_BASE_URL || !form.LOCAL_LLM_MODEL}>
-                    <Zap className="h-3.5 w-3.5" /> Test local model
-                  </Btn>
-                  <TestResult result={testResults.local ?? null} />
-                </div>
-                <div className="mt-3 border border-line bg-void px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-600">
-                  Recommended: Llama 3.1 8B Instruct or Mistral 7B Instruct. Avoid base
-                  (non-instruct) models — they ignore the JSON contract. A 7-8B model needs ~8GB
-                  RAM/GPU VRAM.
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="mt-3 flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
-                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span>
-                    aistudio.google.com → Get API key. Flash models have a free tier. We send structured
-                    research — not web browsing — so each email costs a small, predictable amount of
-                    tokens.
-                  </span>
-                </div>
-                {field("API key", K.gemini, { secret: true, masked: data?.secrets[K.gemini] })}
-                {field("Model", K.geminiModel, {
-                  hint: "Press Test below — on failure it lists the exact model names your key supports (e.g. gemini-3-flash vs gemini-2.5-flash).",
-                })}
-                {field("Leads per request", K.geminiBatch, {
-                  hint: "THE rate-limit fix: 8 prospects analyzed per Gemini call → 100 leads ≈ 13 requests instead of 100. Lower to 4-6 if a giant channel brief ever gets truncated.",
+                {field("Gemini API key", K.gemini, { secret: true, masked: data?.secrets[K.gemini] })}
+                {field("Model", K.geminiModel)}
+                {field("Prospects per request", K.geminiBatch, {
+                  hint: "THE rate-limit fix: 8 prospects analyzed per Gemini call.",
                 })}
                 {field("Requests per minute", K.geminiRpm, {
-                  hint: "Free tier ≈ 10/min on flash — 8 is the safe pace. Applies between batched requests. Raise only on a paid API tier.",
+                  hint: "Free tier ≈ 10/min on flash — 8 is the safe pace.",
                 })}
                 <div className="mt-3">
                   <Btn onClick={() => test("gemini")} loading={testing === "gemini"} disabled={!data?.secrets[K.gemini] && !form[K.gemini]}>
                     <Zap className="h-3.5 w-3.5" /> Test connection
                   </Btn>
                   <TestResult result={testResults.gemini ?? null} />
+                </div>
+              </>
+            ) : (
+              <>
+                {field("Base URL", K.localBase, { hint: "LM Studio http://localhost:1234/v1" })}
+                {field("Model name", K.localModel)}
+                {field("API key (optional)", "LOCAL_LLM_API_KEY")}
+                <div className="mt-3">
+                  <Btn onClick={() => test("local")} loading={testing === "local"}>
+                    <Zap className="h-3.5 w-3.5" /> Test connection
+                  </Btn>
+                  <TestResult result={testResults.local ?? null} />
                 </div>
               </>
             )}
@@ -396,8 +633,7 @@ export default function SettingsPage() {
               <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
               <span>
                 Google Cloud → APIs &amp; Services → enable <span className="text-zinc-300">Gmail API</span>{" "}
-                → Credentials → Create OAuth client ID (type: <span className="text-zinc-300">Web application</span>).
-                Add this exact authorized redirect URI:
+                → Credentials → Create OAuth client ID (Web application). Add this exact redirect URI:
               </span>
             </div>
             <div className="mt-2 select-all border border-line bg-void px-3 py-2 font-mono text-[11px] text-accent">
@@ -424,9 +660,15 @@ export default function SettingsPage() {
                 </>
               )}
             </div>
-            <div className="mt-2 font-mono text-[10px] leading-relaxed text-zinc-600">
-              Save client credentials first, then connect. You&apos;ll approve access once as
-              reelity.io@gmail.com; tokens refresh automatically after that.
+            <div className="mt-3 border border-warn/30 bg-warn/5 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-warn/85">
+              <span className="font-semibold">
+                Reply tracking needs the gmail.readonly scope
+                {data?.gmailReplyScope ? " — granted ✓" : " — not granted yet"}.
+              </span>{" "}
+              It is requested by this app&apos;s OAuth flow. If you connected Gmail before reply
+              tracking shipped, you must <span className="font-semibold">reconnect Gmail</span> so
+              Google grants the scope — otherwise reply, bounce and unsubscribe detection stays at
+              zero.
             </div>
             <TestResult result={testResults.gmail ?? null} />
           </div>
@@ -440,77 +682,466 @@ export default function SettingsPage() {
               hint: 'Signs every generated email as "{name} — Reelity".',
             })}
             {field("Daily send limit", K.sendLimit, {
-              hint: "Standard Gmail caps at 500/day — but sudden bursts burn sender reputation. Stay at 30–50 while warming up.",
+              hint: "Enforced in code by the send stage and the auto-sender. Default 40.",
             })}
-            <div className="mt-4 border border-warn/30 bg-warn/5 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-warn/80">
-              Gmail recommends consistent sending volume. The send stage hard-stops at this limit and
-              keeps the rest queued for tomorrow.
+            <div className="mt-3 grid grid-cols-3 gap-3">
+              <div>
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Drip interval (min)
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={form[K.autoSendInterval] ?? "5"}
+                  onChange={(e) => set(K.autoSendInterval, e.target.value)}
+                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                />
+                <div className="mt-1 font-mono text-[9px] text-zinc-700">enforced before every send</div>
+              </div>
+              <div>
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Window start
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form[K.autoSendStart] ?? "9"}
+                  onChange={(e) => set(K.autoSendStart, e.target.value)}
+                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                />
+              </div>
+              <div>
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Window end
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={form[K.autoSendEnd] ?? "17"}
+                  onChange={(e) => set(K.autoSendEnd, e.target.value)}
+                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              {toggleRow(
+                "Auto-send (drip)",
+                "Sends one approved email at a time, inside the window",
+                K.autoSendEnabled
+              )}
+            </div>
+            <div className="mt-3 border border-warn/30 bg-warn/5 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-warn/80">
+              The daily limit, the drip interval and the sending window are all enforced in code
+              (<span className="text-warn">src/lib/sending.ts</span>) — the manual send button cannot
+              bypass them. Every email also carries an opt-out line and suppressed addresses are
+              skipped automatically.
+            </div>
+          </div>
+        </Panel>
+
+        {/* Multi-sender rotation */}
+        <Panel>
+          <PanelHeader
+            title="05 · Multi-sender rotation"
+            right={<Users className="h-3.5 w-3.5 text-zinc-600" />}
+          />
+          <div className="p-4">
+            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              One sender per line, either{" "}
+              <span className="text-zinc-300">Alex &lt;alex@reelity.io&gt;</span> or a bare address.
+              Prefix a line with <span className="text-zinc-300">-</span> to keep it in the pool but
+              disabled. Rotation picks the sender with the fewest sends in the last 24 hours and
+              records it on the lead.
+            </div>
+            <div className="mt-3">
+              <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                Sender pool
+              </div>
+              <textarea
+                value={form[K.senderPool] ?? ""}
+                onChange={(e) => set(K.senderPool, e.target.value)}
+                rows={4}
+                placeholder={"Alex <alex@reelity.io>\nSam <sam@reelity.io>"}
+                className="w-full resize-y border border-line bg-void px-3 py-2 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+              />
+            </div>
+            <div className="mt-3">
+              {toggleRow(
+                "Enable rotation",
+                "Needs at least two senders in the pool",
+                K.senderRotation
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        {/* Reply tracking */}
+        <Panel>
+          <PanelHeader
+            title="06 · Reply, bounce &amp; unsubscribe detection"
+            right={<MailCheck className="h-3.5 w-3.5 text-zinc-600" />}
+          />
+          <div className="p-4">
+            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Polls Gmail through the existing OAuth every ~2 minutes with an incremental cursor
+              (safe to run twice). Messages are matched by thread id, then In-Reply-To/References,
+              then sender address, and classified as genuine reply, auto-reply, out-of-office, hard
+              or soft bounce, or unsubscribe request. Hard bounces and unsubscribes are added to the
+              suppression list automatically.
+            </div>
+            <div className="mt-3">
+              {toggleRow(
+                "Enable reply tracking",
+                "Requires Gmail reconnected with the readonly scope",
+                K.replyTracking
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Btn onClick={runReplySync} loading={syncing}>
+                <RotateCcw className="h-3.5 w-3.5" /> Poll Gmail now
+              </Btn>
+              <Btn onClick={() => test("replies")} loading={testing === "replies"}>
+                <Zap className="h-3.5 w-3.5" /> Test access
+              </Btn>
+              <span className="font-mono text-[10px] text-zinc-600">
+                {replySync?.lastSyncAt
+                  ? `Last poll: ${new Date(replySync.lastSyncAt).toLocaleString()}`
+                  : "No poll yet"}
+                {replySync ? ` · ${replySync.genuine} genuine replies recorded` : ""}
+              </span>
+            </div>
+            <TestResult result={testResults.replies ?? null} />
+          </div>
+        </Panel>
+
+        {/* A/B testing */}
+        <Panel className="xl:col-span-2">
+          <div id="ab-testing" />
+          <PanelHeader
+            title="07 · A/B testing"
+            right={
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-zinc-600">
+                  enabled
+                </span>
+                <Toggle
+                  checked={(form[K.abEnabled] ?? "true") === "true"}
+                  onChange={(v) => set(K.abEnabled, v ? "true" : "false")}
+                />
+              </div>
+            }
+          />
+          <div className="p-4">
+            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Define two treatments. Each new lead is assigned 50/50 (whichever variant has fewer
+              leads gets the next one) at generation time, and the assignment is{" "}
+              <span className="text-zinc-300">never changed afterwards</span>. The variant&apos;s
+              instruction is injected into the generation prompt; the optional subject prefix is
+              applied to the subject line.
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {Object.values(variants)
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .map((v) => (
+                  <div key={v.id} className="border border-line bg-void p-3">
+                    <div className="flex items-center justify-between">
+                      <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
+                        Variant {v.id}
+                      </div>
+                      <Toggle
+                        checked={v.enabled !== false}
+                        onChange={(enabled) =>
+                          setVariants((prev) => ({ ...prev, [v.id]: { ...prev[v.id], enabled } }))
+                        }
+                      />
+                    </div>
+                    <div className="mt-2 space-y-2">
+                      <div>
+                        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
+                          Name
+                        </div>
+                        <input
+                          value={v.name}
+                          onChange={(e) =>
+                            setVariants((prev) => ({ ...prev, [v.id]: { ...prev[v.id], name: e.target.value } }))
+                          }
+                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
+                          Prompt instruction
+                        </div>
+                        <textarea
+                          value={v.instruction}
+                          onChange={(e) =>
+                            setVariants((prev) => ({
+                              ...prev,
+                              [v.id]: { ...prev[v.id], instruction: e.target.value },
+                            }))
+                          }
+                          rows={3}
+                          className="w-full resize-y border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-zinc-200"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
+                          Subject instruction
+                        </div>
+                        <input
+                          value={v.subjectInstruction}
+                          onChange={(e) =>
+                            setVariants((prev) => ({
+                              ...prev,
+                              [v.id]: { ...prev[v.id], subjectInstruction: e.target.value },
+                            }))
+                          }
+                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
+                          Subject prefix (optional)
+                        </div>
+                        <input
+                          value={v.subjectPrefix}
+                          onChange={(e) =>
+                            setVariants((prev) => ({
+                              ...prev,
+                              [v.id]: { ...prev[v.id], subjectPrefix: e.target.value },
+                            }))
+                          }
+                          placeholder="e.g. Quick question — "
+                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Btn variant="accent" loading={savingVariants} onClick={saveVariants}>
+                <Save className="h-3.5 w-3.5" /> Save variants
+              </Btn>
+              <Btn onClick={backfill}>
+                <Target className="h-3.5 w-3.5" /> Assign variants to existing leads
+              </Btn>
+              <span className="font-mono text-[10px] text-zinc-600">
+                Send a minimum of 100 emails per variant before trusting a result.
+              </span>
+            </div>
+          </div>
+        </Panel>
+
+        {/* Follow-ups */}
+        <Panel>
+          <PanelHeader title="08 · Follow-ups" />
+          <div className="p-4">
+            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Implemented — not a placeholder. A sent lead that has not replied is followed up in the
+              same Gmail thread after the delay, up to the max count. Replies, bounces,
+              unsubscribes and suppressions stop the sequence automatically.
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div>
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Delay (days)
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form[K.followupDelay] ?? "4"}
+                  onChange={(e) => set(K.followupDelay, e.target.value)}
+                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                />
+              </div>
+              <div>
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Max follow-ups
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={form[K.followupMax] ?? "2"}
+                  onChange={(e) => set(K.followupMax, e.target.value)}
+                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              {toggleRow(
+                "Enable follow-ups",
+                followups
+                  ? `${followups.eligible} eligible · ${followups.due} due now`
+                  : "Runs from the scheduler tick",
+                K.followupEnabled,
+                (v) => void saveFollowups(v)
+              )}
             </div>
           </div>
         </Panel>
 
         {/* Tracking */}
         <Panel>
-          <PanelHeader title="05 · Outcome tracking (Cloudflare)" />
+          <PanelHeader title="09 · Outcome tracking (Cloudflare)" />
           <div className="p-4">
             <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
-                Deploy the Cloudflare Worker from the <span className="text-zinc-300">worker/</span> directory. It serves a 1x1 tracking pixel and link redirector
-                that works even when your PC is off. Events are synced into your local database every minute.
+                Deploy the Cloudflare Worker from the <span className="text-zinc-300">worker/</span>{" "}
+                directory. Events are synced into your local database every minute.
               </span>
             </div>
             {field("Tracking domain", K.trackDomain, {
-              hint: "The URL of your deployed Cloudflare Worker, e.g. https://track.yourdomain.com or https://reelity-tracker.yourname.workers.dev",
+              hint: "Normalized on save to https:// + no trailing slash, e.g. https://track.yourdomain.com",
             })}
             {field("Tracking API key", K.trackApiKey, {
-              hint: "The Bearer token you set as a Cloudflare secret. Used to pull events into your local database.",
+              secret: true,
+              masked: data?.secrets[K.trackApiKey],
+              hint: "The Bearer token you set as a Cloudflare secret.",
+            })}
+            {field("Public app URL (opt-out link)", K.publicUrl, {
+              hint: "Used to build the unsubscribe footer link, e.g. https://app.yourdomain.com",
             })}
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="flex items-center justify-between border border-line bg-panel2 px-3 py-2.5">
-                <div>
-                  <div className="text-[12px] font-medium text-zinc-200">Open tracking</div>
-                  <div className="mt-0.5 font-mono text-[9px] text-zinc-600">1x1 pixel in HTML part</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={form[K.openTracking] === "true"}
-                  onChange={(e) => set(K.openTracking, e.target.checked ? "true" : "false")}
-                  className="h-4 w-4 cursor-pointer accent-[var(--color-accent)]"
-                />
-              </div>
-              <div className="flex items-center justify-between border border-line bg-panel2 px-3 py-2.5">
-                <div>
-                  <div className="text-[12px] font-medium text-zinc-200">Click tracking</div>
-                  <div className="mt-0.5 font-mono text-[9px] text-zinc-600">wraps links via Worker</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={form[K.clickTracking] === "true"}
-                  onChange={(e) => set(K.clickTracking, e.target.checked ? "true" : "false")}
-                  className="h-4 w-4 cursor-pointer accent-[var(--color-accent)]"
-                />
-              </div>
+              {toggleRow("Open tracking", "1x1 pixel in the HTML part", K.openTracking)}
+              {toggleRow("Click tracking", "wraps links via the Worker", K.clickTracking)}
             </div>
             <div className="mt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
-              When open tracking is on, the email is sent as multipart/alternative (plain text + HTML).
-              The pixel is in the HTML part only. Plain text remains clean. Reply and bounce tracking work independently of these toggles.
+              Scanner and proxy opens are recorded separately and shown as “possible opens” — they
+              are excluded from the main open rate.
             </div>
           </div>
         </Panel>
 
         {/* Email enrichment */}
         <Panel>
-          <PanelHeader title="06 · Email enrichment (optional)" />
+          <PanelHeader title="10 · Email enrichment (Hunter)" />
           <div className="p-4">
             <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
-                Hunter.io API key for automatic email lookups on the <span className="text-zinc-300">email_required</span> queue.
-                Saves you from manual CAPTCHA lookups. Free tier: 25 lookups/month. Leave blank to skip.
+                Hunter verifies addresses <span className="text-zinc-300">before</span> they enter the
+                send queue. Undeliverable addresses are suppressed, risky ones are held for review.
+                Sheet imports are pre-checked too. Free tier: 25 lookups/month.
               </span>
             </div>
             {field("Hunter.io API key", K.hunterKey, {
-              hint: "hunter.io → API → Your API key. Optional. Leads without emails are looked up automatically before flagging for manual entry.",
+              secret: true,
+              masked: data?.secrets[K.hunterKey],
+              hint: "hunter.io → API → Your API key. Optional — without a key, Hunter verification is skipped.",
             })}
+            <div className="mt-3">
+              <Btn onClick={() => test("hunter")} loading={testing === "hunter"}>
+                <Zap className="h-3.5 w-3.5" /> Test Hunter
+              </Btn>
+              <TestResult result={testResults.hunter ?? null} />
+            </div>
+          </div>
+        </Panel>
+
+        {/* Suppression list */}
+        <Panel>
+          <PanelHeader
+            title="11 · Suppression list"
+            right={<ShieldAlert className="h-3.5 w-3.5 text-zinc-600" />}
+          />
+          <div className="p-4">
+            <div className="flex gap-2">
+              <input
+                value={newSuppression}
+                onChange={(e) => setNewSuppression(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addSuppression()}
+                placeholder="email@domain.com"
+                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+              />
+              <Btn onClick={addSuppression} disabled={!newSuppression.trim()}>
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Btn>
+            </div>
+            <div className="mt-3 max-h-64 overflow-y-auto border border-line">
+              {suppressions.length === 0 && (
+                <div className="px-3 py-4 text-center font-mono text-[10px] text-zinc-600">
+                  No suppressed addresses yet. Hard bounces and unsubscribe requests appear here
+                  automatically.
+                </div>
+              )}
+              {suppressions.map((s) => (
+                <div
+                  key={s.email}
+                  className="flex items-center justify-between border-b border-line/60 px-3 py-2 last:border-0"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-[11px] text-zinc-200">{s.email}</div>
+                    <div className="font-mono text-[9px] text-zinc-600">
+                      {s.reason.replace("_", " ")} · {new Date(s.ts).toLocaleDateString()}
+                      {s.note ? ` · ${s.note.slice(0, 60)}` : ""}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => removeSuppression(s.email)}
+                    className="cursor-pointer text-zinc-600 hover:text-danger"
+                    title="Remove from suppression list"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Panel>
+
+        {/* Custom tags */}
+        <Panel>
+          <PanelHeader title="12 · Custom tags" right={<Tags className="h-3.5 w-3.5 text-zinc-600" />} />
+          <div className="p-4">
+            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Create a shared tag vocabulary for leads — e.g.{" "}
+              <span className="text-zinc-300">“Email not found”</span>,{" "}
+              <span className="text-zinc-300">“Price sent”</span>,{" "}
+              <span className="text-zinc-300">“VIP”</span>. Tags can be applied on a lead and filtered
+              in the pipeline.
+            </div>
+            <div className="mt-3 flex gap-2">
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addTag()}
+                placeholder="New tag name"
+                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+              />
+              <Btn onClick={addTag} disabled={!newTag.trim()}>
+                <Plus className="h-3.5 w-3.5" /> Add tag
+              </Btn>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {customTags.length === 0 && (
+                <span className="font-mono text-[10px] text-zinc-600">No custom tags yet.</span>
+              )}
+              {customTags.map((t) => {
+                const used = usedTags.find((u) => u.tag.toLowerCase() === t.toLowerCase());
+                return (
+                  <span
+                    key={t}
+                    className="flex items-center gap-2 border border-line bg-panel2 px-2.5 py-1 font-mono text-[10px] text-zinc-300"
+                  >
+                    {t}
+                    {used ? <span className="text-zinc-600">{used.count}</span> : null}
+                    <button
+                      onClick={() => removeTag(t)}
+                      className="cursor-pointer text-zinc-600 hover:text-danger"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
           </div>
         </Panel>
       </div>
@@ -518,7 +1149,7 @@ export default function SettingsPage() {
       {/* Prompt */}
       <Panel className="mt-6">
         <PanelHeader
-          title="07 · Personalization prompt"
+          title="13 · Personalization prompt"
           right={
             <button
               onClick={() => defaultPrompt && set(K.prompt, defaultPrompt)}
@@ -530,8 +1161,9 @@ export default function SettingsPage() {
         />
         <div className="p-4">
           <div className="mb-2 font-mono text-[10px] leading-relaxed text-zinc-600">
-            Placeholders: {"{{senderName}} {{name}} {{subs}} {{totalViews}} {{videoCount}} {{description}} {{videos}} {{metrics}}"}.
-            The model only sees this structured research — it never browses the web, so it cannot invent facts.
+            Placeholders:{" "}
+            {"{{senderName}} {{name}} {{subs}} {{totalViews}} {{videoCount}} {{description}} {{videos}} {{metrics}}"}.
+            The A/B variant instruction is appended automatically after this prompt.
           </div>
           <textarea
             value={form[K.prompt] ?? ""}

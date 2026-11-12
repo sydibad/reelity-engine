@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
   Inbox,
+  Tags,
 } from "lucide-react";
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
@@ -34,8 +35,13 @@ interface LeadRow {
   emailSubject: string | null;
   niche: string | null;
   leadScore: number | null;
+  variantId: string | null;
+  tags: string | null;
   openedAt: string | null;
   repliedAt: string | null;
+  bouncedAt: string | null;
+  unsubscribedAt: string | null;
+  replyType: string | null;
   sentAt: string | null;
   status: string;
   approved: boolean;
@@ -53,6 +59,19 @@ const TABS = [
   { id: "sent", label: "Sent" },
   { id: "failed", label: "Failed" },
 ];
+
+const SCROLL_KEY = "reelity:leads-scroll";
+const FILTER_KEY = "reelity:leads-filters";
+
+function parseTags(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return raw.split(",").map((t) => t.trim()).filter(Boolean);
+  }
+}
 
 function EmailCell({ lead, onSaved }: { lead: LeadRow; onSaved: (id: number, email: string) => void }) {
   const [value, setValue] = useState(lead.email ?? "");
@@ -98,6 +117,8 @@ export default function LeadsPage() {
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
+  const [tagFilter, setTagFilter] = useState<string>("");
+  const [availableTags, setAvailableTags] = useState<Array<{ tag: string; count: number }>>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [totalCount, setTotalCount] = useState(0);
   const [limit, setLimit] = useState(300);
@@ -107,6 +128,7 @@ export default function LeadsPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restored = useRef(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -114,38 +136,90 @@ export default function LeadsPage() {
     toastTimer.current = setTimeout(() => setToast(null), 4000);
   };
 
-  const refresh = useCallback(async (status = tab, query = q, lim = limit) => {
+  const refresh = useCallback(async (status = tab, query = q, lim = limit, tags = tagFilter) => {
     try {
       const params = new URLSearchParams();
       if (status !== "all") params.set("status", status);
       if (query) params.set("q", query);
+      if (tags) params.set("tag", tags);
       params.set("limit", String(lim));
-      const [leadsRes, statsRes] = await Promise.all([
+      const [leadsRes, statsRes, tagsRes] = await Promise.all([
         fetch(`/api/leads?${params.toString()}`),
         fetch("/api/stats"),
+        fetch("/api/tags"),
       ]);
       const leadsData = await leadsRes.json();
       const statsData = await statsRes.json();
+      const tagsData = await tagsRes.json();
       setItems(leadsData.items ?? []);
-      setTotalCount(leadsData.total ?? (leadsData.items?.length ?? 0));
+      setTotalCount(leadsData.total ?? leadsData.items?.length ?? 0);
       setStats(statsData);
+      setAvailableTags(tagsData.used ?? []);
     } finally {
       setLoading(false);
     }
-  }, [tab, q, limit]);
+  }, [tab, q, limit, tagFilter]);
 
+  // --- Restore tab / filters / scroll from the previous visit -------------
   useEffect(() => {
-    const initial = new URLSearchParams(window.location.search).get("status");
-    if (initial) setTab(initial);
-    refresh(initial ?? "all", "");
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("status");
+    let initialStatus = statusParam ?? "all";
+    let initialQuery = "";
+    let initialTags = "";
+
+    if (!statusParam) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? "{}");
+        if (saved.tab) initialStatus = saved.tab;
+        if (saved.q) initialQuery = saved.q;
+        if (saved.tag) initialTags = saved.tag;
+      } catch {
+        /* ignore */
+      }
+    }
+
+    setTab(initialStatus);
+    setQ(initialQuery);
+    setTagFilter(initialTags);
+    refresh(initialStatus, initialQuery, 300, initialTags);
+
+    // Scroll restoration — put the user back exactly where they left off.
+    const y = Number(sessionStorage.getItem(SCROLL_KEY) ?? "0") || 0;
+    if (y > 0) {
+      requestAnimationFrame(() => {
+        const tryScroll = (attempt: number) => {
+          window.scrollTo({ top: y, behavior: "auto" });
+          if (attempt < 8 && Math.abs(window.scrollY - y) > 4) {
+            setTimeout(() => tryScroll(attempt + 1), 60);
+          }
+        };
+        tryScroll(0);
+      });
+    }
+    restored.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Persist filters + scroll position continuously.
   useEffect(() => {
-    const t = setTimeout(() => refresh(tab, q, limit), 250);
+    const onScroll = () => {
+      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!restored.current) return;
+    sessionStorage.setItem(FILTER_KEY, JSON.stringify({ tab, q, tag: tagFilter }));
+    const t = setTimeout(() => refresh(tab, q, limit, tagFilter), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, q, limit]);
+  }, [tab, q, limit, tagFilter]);
 
   const counts = stats?.counts ?? {};
   const total = stats?.total ?? 0;
@@ -202,8 +276,34 @@ export default function LeadsPage() {
       body: JSON.stringify({ ids }),
     });
     setSelected(new Set());
-    showToast(`${ids.length} lead${ids.length === 1 ? "" : "s"} deleted`);
+    showToast(
+      `${ids.length} lead${ids.length === 1 ? "" : "s"} deleted — they are tombstoned and newer batches cannot re-import them`
+    );
     refresh();
+  };
+
+  const deleteOne = async (id: number) => {
+    await fetch(`/api/leads/${id}`, { method: "DELETE" });
+    setItems((prev) => prev.filter((l) => l.id !== id));
+    const next = new Set(selected);
+    next.delete(id);
+    setSelected(next);
+    showToast("Lead deleted — tombstoned against future batches");
+    refresh();
+  };
+
+  const applyTag = async (id: number, tag: string) => {
+    const lead = items.find((l) => l.id === id);
+    const tags = parseTags(lead?.tags ?? null);
+    const next = tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
+    await fetch(`/api/leads/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tags: next }),
+    });
+    setItems((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, tags: JSON.stringify(next) } : l))
+    );
   };
 
   const doImport = async () => {
@@ -221,12 +321,14 @@ export default function LeadsPage() {
         showToast(
           `Imported ${data.imported}` +
             (data.duplicates ? ` · ${data.duplicates} duplicates skipped` : "") +
+            (data.deletedBlocked ? ` · ${data.deletedBlocked} previously deleted skipped` : "") +
+            (data.suppressed ? ` · ${data.suppressed} suppressed skipped` : "") +
             (data.invalid ? ` · ${data.invalid} invalid lines` : "")
         );
         setImportOpen(false);
         setImportText("");
         setTab("new");
-        refresh("new", "");
+        refresh("new", "", limit, tagFilter);
       }
     } finally {
       setImporting(false);
@@ -298,23 +400,45 @@ export default function LeadsPage() {
             </button>
           );
         })}
-        <div className="ml-auto flex items-center gap-2 border border-line bg-panel px-3 py-1.5">
+      </div>
+
+      {/* search + tag filter row */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-1 min-w-[260px] items-center gap-2 border border-line bg-panel px-3 py-1.5">
           <Search className="h-3.5 w-3.5 text-zinc-600" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="search channel / email"
-            className="w-48 bg-transparent font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
+            placeholder="search channel / email / video id / tag"
+            className="w-full bg-transparent font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
           />
+          {q && (
+            <button onClick={() => setQ("")} className="cursor-pointer text-zinc-600 hover:text-white">
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2 border border-line bg-panel px-3 py-1.5">
+          <Tags className="h-3.5 w-3.5 text-zinc-600" />
+          <select
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="cursor-pointer bg-transparent font-mono text-[11px] text-zinc-200 outline-none"
+          >
+            <option value="">All tags</option>
+            {availableTags.map((t) => (
+              <option key={t.tag} value={t.tag} className="bg-panel text-zinc-200">
+                {t.tag} ({t.count})
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      {/* bulk bar */}
+      {/* sticky bulk bar — floats above the page so no scrolling is needed */}
       {selected.size > 0 && (
-        <div className="animate-fade-up mt-3 flex items-center gap-3 border border-accent/40 bg-accent/5 px-4 py-2.5">
-          <span className="font-mono text-[11px] text-accent">
-            {selected.size} selected
-          </span>
+        <div className="animate-fade-up sticky top-3 z-30 mt-3 flex flex-wrap items-center gap-3 border border-accent/50 bg-panel2/95 px-4 py-2.5 shadow-2xl backdrop-blur">
+          <span className="font-mono text-[11px] text-accent">{selected.size} selected</span>
           <Btn variant="lime" onClick={bulkApprove}>
             <CheckCheck className="h-3.5 w-3.5" /> Approve
           </Btn>
@@ -324,13 +448,19 @@ export default function LeadsPage() {
           <Btn variant="danger" onClick={bulkDelete}>
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </Btn>
+          <button
+            onClick={() => setSelected(new Set())}
+            className="ml-auto cursor-pointer font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500 hover:text-white"
+          >
+            Clear
+          </button>
         </div>
       )}
 
       {/* table */}
       <div className="mt-4 border border-line bg-panel">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse">
+          <table className="w-full min-w-[1080px] border-collapse">
             <thead>
               <tr className="border-b border-line text-left font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                 <th className="w-10 px-4 py-3">
@@ -346,151 +476,213 @@ export default function LeadsPage() {
                 <th className="px-3 py-3">Source video</th>
                 <th className="px-3 py-3">Metrics</th>
                 <th className="px-3 py-3">Email</th>
+                <th className="px-3 py-3">Tags</th>
                 <th className="px-3 py-3">Outcome</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3 text-center">Approved</th>
-                <th className="w-12 px-3 py-3" />
+                <th className="w-16 px-3 py-3" />
               </tr>
             </thead>
             <tbody>
-              {items.map((lead) => (
-                <tr
-                  key={lead.id}
-                  onClick={() => router.push(`/leads/${lead.id}`)}
-                  className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-panel2/70"
-                >
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(lead.id)}
-                      onChange={() => toggleOne(lead.id)}
-                      className="h-3.5 w-3.5 cursor-pointer accent-[#ff4d2e]"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-3">
-                      {lead.channelThumbnail ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={lead.channelThumbnail}
-                          alt=""
-                          className="h-8 w-8 border border-line object-cover"
-                        />
+              {items.map((lead) => {
+                const leadTags = parseTags(lead.tags);
+                return (
+                  <tr
+                    key={lead.id}
+                    onClick={() => router.push(`/leads/${lead.id}`)}
+                    className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-panel2/70"
+                  >
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(lead.id)}
+                        onChange={() => toggleOne(lead.id)}
+                        className="h-3.5 w-3.5 cursor-pointer accent-[#ff4d2e]"
+                      />
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-3">
+                        {lead.channelThumbnail ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={lead.channelThumbnail}
+                            alt=""
+                            className="h-8 w-8 border border-line object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 items-center justify-center border border-line bg-panel3 font-display text-[11px] font-bold text-zinc-500">
+                            {(lead.channelName ?? "?").slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <div className="max-w-[180px] truncate text-[13px] font-medium text-zinc-100">
+                            {lead.channelName ?? <span className="text-zinc-600">unresolved</span>}
+                          </div>
+                          <div className="tnum font-mono text-[10px] text-zinc-600">
+                            {lead.subscribers !== null ? `${formatNumber(lead.subscribers)} subs` : "—"}
+                            {lead.variantId ? ` · variant ${lead.variantId}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      {lead.channelCountry ? (
+                        <span
+                          className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                          title={lead.channelCountry}
+                        >
+                          {countryName(lead.channelCountry) ?? lead.channelCountry}
+                        </span>
                       ) : (
-                        <div className="flex h-8 w-8 items-center justify-center border border-line bg-panel3 font-display text-[11px] font-bold text-zinc-500">
-                          {(lead.channelName ?? "?").slice(0, 1).toUpperCase()}
+                        <span className="font-mono text-[10px] text-zinc-700">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                      {lead.videoId ? (
+                        <a
+                          href={lead.videoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-accent"
+                        >
+                          {lead.videoId}
+                          <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                        </a>
+                      ) : (
+                        <span className="font-mono text-[10px] text-danger">unparseable</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3">
+                      {lead.medianViews !== null ? (
+                        <div className="font-mono text-[10px] leading-relaxed text-zinc-400">
+                          <span className="tnum">{formatNumber(lead.medianViews)}</span> med ·{" "}
+                          <span className="tnum">{formatNumber(lead.uploadFrequency ?? 0)}</span>/wk
+                          {lead.trend && (
+                            <span
+                              className={cx(
+                                "ml-1.5",
+                                lead.trend === "rising"
+                                  ? "text-signal"
+                                  : lead.trend === "falling"
+                                    ? "text-danger"
+                                    : "text-zinc-600"
+                              )}
+                            >
+                              {lead.trend === "rising" ? "▲" : lead.trend === "falling" ? "▼" : "■"}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-mono text-[10px] text-zinc-700">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                      <EmailCell lead={lead} onSaved={onEmailSaved} />
+                    </td>
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap gap-1">
+                        {leadTags.length === 0 && (
+                          <span className="font-mono text-[10px] text-zinc-700">—</span>
+                        )}
+                        {leadTags.map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => applyTag(lead.id, t)}
+                            title="Click to remove this tag"
+                            className="cursor-pointer border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300 hover:border-danger/50 hover:text-danger"
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      {lead.status === "sent" ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {lead.openedAt ? (
+                            <span className="border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-sky-300">
+                              Opened
+                            </span>
+                          ) : (
+                            <span
+                              className="font-mono text-[9px] text-zinc-600"
+                              title="Image blocking can hide a real open — this only means no open was recorded"
+                            >
+                              no open recorded
+                            </span>
+                          )}
+                          {lead.repliedAt && (
+                            <span className="border border-signal/30 bg-signal/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-signal">
+                              Replied
+                            </span>
+                          )}
+                          {lead.replyType === "auto_reply" && (
+                            <span className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                              Auto-reply
+                            </span>
+                          )}
+                          {lead.replyType === "out_of_office" && (
+                            <span className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                              Out of office
+                            </span>
+                          )}
+                          {lead.bouncedAt && (
+                            <span className="border border-danger/30 bg-danger/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-danger">
+                              Bounced
+                            </span>
+                          )}
+                          {lead.unsubscribedAt && (
+                            <span className="border border-warn/30 bg-warn/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-warn">
+                              Unsubscribed
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-mono text-[9px] text-zinc-700">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3">
+                      <StatusPill status={lead.status} />
+                      {lead.error && (
+                        <div
+                          className="mt-1 max-w-[180px] truncate font-mono text-[9px] text-danger/70"
+                          title={lead.error}
+                        >
+                          {lead.error}
                         </div>
                       )}
-                      <div>
-                        <div className="max-w-[180px] truncate text-[13px] font-medium text-zinc-100">
-                          {lead.channelName ?? <span className="text-zinc-600">unresolved</span>}
-                        </div>
-                        <div className="tnum font-mono text-[10px] text-zinc-600">
-                          {lead.subscribers !== null ? `${formatNumber(lead.subscribers)} subs` : "—"}
-                        </div>
+                    </td>
+                    <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <Toggle
+                        checked={lead.approved}
+                        disabled={!["ready", "drafted"].includes(lead.status)}
+                        onChange={async (v) => {
+                          await fetch(`/api/leads/${lead.id}`, {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ approved: v }),
+                          });
+                          setItems((prev) =>
+                            prev.map((l) => (l.id === lead.id ? { ...l, approved: v } : l))
+                          );
+                        }}
+                      />
+                    </td>
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => deleteOne(lead.id)}
+                          title="Delete lead"
+                          className="cursor-pointer text-zinc-700 transition-colors hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-zinc-700" />
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-3 py-3">
-                    {lead.channelCountry ? (
-                      <span className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300" title={lead.channelCountry}>
-                        {countryName(lead.channelCountry) ?? lead.channelCountry}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-[10px] text-zinc-700">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                    {lead.videoId ? (
-                      <a
-                        href={lead.videoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="group flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-accent"
-                      >
-                        {lead.videoId}
-                        <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
-                      </a>
-                    ) : (
-                      <span className="font-mono text-[10px] text-danger">unparseable</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    {lead.medianViews !== null ? (
-                      <div className="font-mono text-[10px] leading-relaxed text-zinc-400">
-                        <span className="tnum">{formatNumber(lead.medianViews)}</span> med ·{" "}
-                        <span className="tnum">{formatNumber(lead.uploadFrequency ?? 0)}</span>/wk
-                        {lead.trend && (
-                          <span
-                            className={cx(
-                              "ml-1.5",
-                              lead.trend === "rising"
-                                ? "text-signal"
-                                : lead.trend === "falling"
-                                  ? "text-danger"
-                                  : "text-zinc-600"
-                            )}
-                          >
-                            {lead.trend === "rising" ? "▲" : lead.trend === "falling" ? "▼" : "■"}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="font-mono text-[10px] text-zinc-700">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                    <EmailCell lead={lead} onSaved={onEmailSaved} />
-                  </td>
-                  <td className="px-3 py-3">
-                    {lead.status === "sent" ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {lead.openedAt ? (
-                          <span className="border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-sky-300">
-                            Opened
-                          </span>
-                        ) : (
-                          <span className="font-mono text-[9px] text-zinc-700">not opened</span>
-                        )}
-                        {lead.repliedAt && (
-                          <span className="border border-signal/30 bg-signal/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-signal">
-                            Replied
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="font-mono text-[9px] text-zinc-700">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <StatusPill status={lead.status} />
-                    {lead.error && (
-                      <div className="mt-1 max-w-[180px] truncate font-mono text-[9px] text-danger/70" title={lead.error}>
-                        {lead.error}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                    <Toggle
-                      checked={lead.approved}
-                      disabled={!["ready", "drafted"].includes(lead.status)}
-                      onChange={async (v) => {
-                        await fetch(`/api/leads/${lead.id}`, {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ approved: v }),
-                        });
-                        setItems((prev) =>
-                          prev.map((l) => (l.id === lead.id ? { ...l, approved: v } : l))
-                        );
-                      }}
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-zinc-700" />
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -545,7 +737,8 @@ export default function LeadsPage() {
               <p className="font-mono text-[11px] leading-relaxed text-zinc-500">
                 One YouTube video URL per line. Optional:{" "}
                 <span className="text-zinc-300">url, email@domain.com</span> per line to attach a
-                contact you already have. Duplicates are skipped automatically.
+                contact you already have. Duplicates, previously deleted leads and suppressed
+                addresses are skipped automatically.
               </p>
               <textarea
                 value={importText}

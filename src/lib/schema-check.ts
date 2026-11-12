@@ -75,6 +75,11 @@ const CREATE_TABLES: Record<string, string> = {
     "gmail_thread_id" text,
     "gmail_draft_id" text,
     "sent_at" timestamp with time zone,
+    "reply_type" text,
+    "bounce_type" text,
+    "tags" text,
+    "followup_count" integer DEFAULT 0 NOT NULL,
+    "last_followup_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
@@ -106,6 +111,8 @@ const CREATE_TABLES: Record<string, string> = {
   suppressions: `CREATE TABLE IF NOT EXISTS "suppressions" (
     "email" text PRIMARY KEY,
     "reason" text NOT NULL,
+    "note" text,
+    "lead_id" integer,
     "ts" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   settings: `CREATE TABLE IF NOT EXISTS "settings" (
@@ -144,6 +151,37 @@ const CREATE_TABLES: Record<string, string> = {
     "level" text DEFAULT 'info' NOT NULL,
     "stage" text,
     "message" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  deleted_leads: `CREATE TABLE IF NOT EXISTS "deleted_leads" (
+    "id" serial PRIMARY KEY,
+    "video_id" text,
+    "channel_id" text,
+    "channel_url" text,
+    "email" text,
+    "channel_name" text,
+    "lead_id" integer,
+    "reason" text,
+    "deleted_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  inbound_messages: `CREATE TABLE IF NOT EXISTS "inbound_messages" (
+    "id" serial PRIMARY KEY,
+    "gmail_message_id" text NOT NULL,
+    "gmail_thread_id" text,
+    "lead_id" integer,
+    "from_email" text,
+    "subject" text,
+    "snippet" text,
+    "classification" text NOT NULL,
+    "matched_by" text,
+    "received_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  tracking_links: `CREATE TABLE IF NOT EXISTS "tracking_links" (
+    "token" text NOT NULL,
+    "link_id" text NOT NULL,
+    "url" text NOT NULL,
+    "label" text,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
 };
@@ -206,6 +244,11 @@ const COLUMNS: ColumnSpec[] = [
   { table: "leads", column: "gmail_thread_id", ddl: `text` },
   { table: "leads", column: "gmail_draft_id", ddl: `text` },
   { table: "leads", column: "sent_at", ddl: `timestamp with time zone` },
+  { table: "leads", column: "reply_type", ddl: `text` },
+  { table: "leads", column: "bounce_type", ddl: `text` },
+  { table: "leads", column: "tags", ddl: `text` },
+  { table: "leads", column: "followup_count", ddl: `integer DEFAULT 0 NOT NULL` },
+  { table: "leads", column: "last_followup_at", ddl: `timestamp with time zone` },
   { table: "leads", column: "created_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
   { table: "leads", column: "updated_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
   // ---- lead_videos
@@ -231,6 +274,8 @@ const COLUMNS: ColumnSpec[] = [
   { table: "tracking_events", column: "synced_at", ddl: `timestamp with time zone DEFAULT now()` },
   // ---- suppressions
   { table: "suppressions", column: "reason", ddl: `text NOT NULL` },
+  { table: "suppressions", column: "note", ddl: `text` },
+  { table: "suppressions", column: "lead_id", ddl: `integer` },
   { table: "suppressions", column: "ts", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
   // ---- settings
   { table: "settings", column: "value", ddl: `text` },
@@ -262,6 +307,32 @@ const COLUMNS: ColumnSpec[] = [
   { table: "activity_log", column: "stage", ddl: `text` },
   { table: "activity_log", column: "message", ddl: `text NOT NULL` },
   { table: "activity_log", column: "created_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
+  // ---- deleted_leads
+  { table: "deleted_leads", column: "video_id", ddl: `text` },
+  { table: "deleted_leads", column: "channel_id", ddl: `text` },
+  { table: "deleted_leads", column: "channel_url", ddl: `text` },
+  { table: "deleted_leads", column: "email", ddl: `text` },
+  { table: "deleted_leads", column: "channel_name", ddl: `text` },
+  { table: "deleted_leads", column: "lead_id", ddl: `integer` },
+  { table: "deleted_leads", column: "reason", ddl: `text` },
+  { table: "deleted_leads", column: "deleted_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
+  // ---- inbound_messages
+  { table: "inbound_messages", column: "gmail_message_id", ddl: `text NOT NULL` },
+  { table: "inbound_messages", column: "gmail_thread_id", ddl: `text` },
+  { table: "inbound_messages", column: "lead_id", ddl: `integer` },
+  { table: "inbound_messages", column: "from_email", ddl: `text` },
+  { table: "inbound_messages", column: "subject", ddl: `text` },
+  { table: "inbound_messages", column: "snippet", ddl: `text` },
+  { table: "inbound_messages", column: "classification", ddl: `text NOT NULL` },
+  { table: "inbound_messages", column: "matched_by", ddl: `text` },
+  { table: "inbound_messages", column: "received_at", ddl: `timestamp with time zone` },
+  { table: "inbound_messages", column: "created_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
+  // ---- tracking_links
+  { table: "tracking_links", column: "token", ddl: `text NOT NULL` },
+  { table: "tracking_links", column: "link_id", ddl: `text NOT NULL` },
+  { table: "tracking_links", column: "url", ddl: `text NOT NULL` },
+  { table: "tracking_links", column: "label", ddl: `text` },
+  { table: "tracking_links", column: "created_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
 ];
 
 const INDEXES: string[] = [
@@ -273,6 +344,14 @@ const INDEXES: string[] = [
   `CREATE INDEX IF NOT EXISTS "lead_videos_lead_idx" ON "lead_videos" ("lead_id")`,
   `CREATE INDEX IF NOT EXISTS "activity_created_idx" ON "activity_log" ("created_at")`,
   `CREATE INDEX IF NOT EXISTS "discovery_runs_created_idx" ON "discovery_runs" ("created_at")`,
+  `CREATE INDEX IF NOT EXISTS "leads_thread_idx" ON "leads" ("gmail_thread_id")`,
+  `CREATE INDEX IF NOT EXISTS "leads_message_idx" ON "leads" ("gmail_message_id")`,
+  `CREATE INDEX IF NOT EXISTS "deleted_leads_video_idx" ON "deleted_leads" ("video_id")`,
+  `CREATE INDEX IF NOT EXISTS "deleted_leads_channel_idx" ON "deleted_leads" ("channel_id")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "inbound_gmail_id_unique" ON "inbound_messages" ("gmail_message_id")`,
+  `CREATE INDEX IF NOT EXISTS "inbound_lead_idx" ON "inbound_messages" ("lead_id")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "tracking_links_token_link_unique" ON "tracking_links" ("token", "link_id")`,
+  `CREATE INDEX IF NOT EXISTS "tracking_links_token_idx" ON "tracking_links" ("token")`,
 ];
 
 const FK = `DO $$

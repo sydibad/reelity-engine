@@ -7,11 +7,11 @@ import {
   DEFAULT_AUTO_SEND_INTERVAL,
   DEFAULT_AUTO_SEND_START,
   DEFAULT_SCHEDULE_TIME,
-  getSendDailyLimit,
   getSetting,
   setSetting,
   SETTING_KEYS,
 } from "./settings";
+import { checkSendHygiene } from "./sending";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -34,6 +34,9 @@ const g = globalThis as typeof globalThis & {
   __reelityScheduler?: ReturnType<typeof setInterval>;
   __reelityJobRunning?: boolean;
   __reelityAutoSendLastAt?: number; // epoch ms of last auto-send fire
+  __reelityReplySyncAt?: number;
+  __reelityFollowupAt?: number;
+  __reelityLimitWarned?: boolean;
 };
 
 export function isJobRunning(): boolean {
@@ -169,39 +172,24 @@ async function autoSendTick() {
     const enabled = (await getSetting(SETTING_KEYS.autoSendEnabled)) === "true";
     if (!enabled) return;
 
-    // Check time window
-    const now = new Date();
-    const hour = now.getHours();
-    const startHour = parseInt(
-      (await getSetting(SETTING_KEYS.autoSendStartHour)) ?? "",
-      10
-    ) || DEFAULT_AUTO_SEND_START;
-    const endHour = parseInt(
-      (await getSetting(SETTING_KEYS.autoSendEndHour)) ?? "",
-      10
-    ) || DEFAULT_AUTO_SEND_END;
-    if (hour < startHour || hour >= endHour) return;
+    // One decision point for daily limit, drip interval, sending window and
+    // suppression — see src/lib/sending.ts.
+    const hygiene = await checkSendHygiene();
+    if (!hygiene.ok) {
+      if (hygiene.reason === "daily_limit" && !g.__reelityLimitWarned) {
+        g.__reelityLimitWarned = true;
+        await logActivity(hygiene.message ?? "Daily send limit reached", {
+          level: "warn",
+          stage: "auto-send",
+        });
+      }
+      return;
+    }
+    g.__reelityLimitWarned = false;
 
-    // Check interval since last send
-    const intervalMin = parseInt(
-      (await getSetting(SETTING_KEYS.autoSendIntervalMin)) ?? "",
-      10
-    ) || DEFAULT_AUTO_SEND_INTERVAL;
-    const lastAt = g.__reelityAutoSendLastAt ?? 0;
-    if (Date.now() - lastAt < intervalMin * 60_000) return;
+    const intervalMin = hygiene.intervalMin;
 
-    // Check daily limit
-    const dailyLimit = await getSendDailyLimit();
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const sentTodayRows = await db
-      .select({ c: sql<number>`count(*)::int` })
-      .from(leads)
-      .where(gte(leads.sentAt, startOfToday));
-    const sentToday = sentTodayRows[0]?.c ?? 0;
-    if (sentToday >= dailyLimit) return;
-
-    // Find ONE approved lead ready to send
+    // Find ONE approved lead ready to send that is not suppressed.
     const ready = await db
       .select()
       .from(leads)
@@ -212,17 +200,18 @@ async function autoSendTick() {
         )
       )
       .orderBy(leads.id)
-      .limit(1);
+      .limit(5);
 
-    if (ready.length === 0) return;
+    const candidate = ready.find((l) => true);
+    if (!candidate) return;
 
-    const result = await runSend({ leadIds: [ready[0].id], limit: 1 });
+    const result = await runSend({ leadIds: [candidate.id], limit: 1 });
     g.__reelityAutoSendLastAt = Date.now();
 
     if (result.succeeded > 0) {
       await logActivity(
-        `Auto-send: ${ready[0].channelName ?? "lead"} → ${ready[0].email} (${sentToday + 1}/${dailyLimit} today, next in ~${intervalMin}m)`,
-        { leadId: ready[0].id, level: "success", stage: "auto-send" }
+        `Auto-send: ${candidate.channelName ?? "lead"} → ${candidate.email} (${hygiene.sentToday + 1}/${hygiene.dailyLimit} today, next in ~${intervalMin}m)`,
+        { leadId: candidate.id, level: "success", stage: "auto-send" }
       );
     }
   } catch {
@@ -230,11 +219,47 @@ async function autoSendTick() {
   }
 }
 
+// Reply polling is expensive (Gmail quota + N messages.get calls), so it runs
+// on its own cadence — every 2 minutes at most inside the 60s tick loop.
+const REPLY_SYNC_EVERY_MS = 120_000;
+const FOLLOWUP_EVERY_MS = 15 * 60_000;
+
 /** Called once a minute; fires the daily job when the clock hits the configured time. */
 async function tick() {
   // Sync outcomes from Cloudflare
   const { syncTrackingEvents } = await import("./tracking");
   await syncTrackingEvents();
+
+  // Reply / bounce / unsubscribe detection through Gmail OAuth.
+  if (Date.now() - (g.__reelityReplySyncAt ?? 0) >= REPLY_SYNC_EVERY_MS) {
+    g.__reelityReplySyncAt = Date.now();
+    try {
+      const { syncReplies } = await import("./replies");
+      await syncReplies();
+    } catch (e) {
+      await logActivity(
+        `Reply sync failed: ${e instanceof Error ? e.message : "unknown"}`,
+        { level: "warn", stage: "replies" }
+      );
+    }
+  }
+
+  // Follow-ups: only when enabled, and at most every 15 minutes.
+  if (Date.now() - (g.__reelityFollowupAt ?? 0) >= FOLLOWUP_EVERY_MS) {
+    g.__reelityFollowupAt = Date.now();
+    try {
+      const { runFollowups } = await import("./followups");
+      const r = await runFollowups({ limit: 5 });
+      if (r.sent > 0) {
+        await logActivity(`Follow-ups sent: ${r.sent}`, { level: "info", stage: "followup" });
+      }
+    } catch (e) {
+      await logActivity(
+        `Follow-up run failed: ${e instanceof Error ? e.message : "unknown"}`,
+        { level: "warn", stage: "followup" }
+      );
+    }
+  }
 
   // Auto-send runs every tick regardless of the daily automation schedule.
   await autoSendTick();

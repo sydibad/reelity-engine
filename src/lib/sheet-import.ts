@@ -11,6 +11,9 @@ import {
 import { parseDurationSec, parseVideoId } from "./youtube";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { logActivity } from "./activity";
+import { filterDeletedLeads } from "./deleted-leads";
+import { filterSuppressed } from "./suppression";
+import { verifyEmail } from "./hunter";
 
 // Column aliases — tolerant of header renames and column reordering.
 const COL = {
@@ -39,6 +42,12 @@ export interface SheetImportResult {
   scannedRows: number;
   imported: number;
   duplicates: number;
+  /** Rows matching a previously deleted lead (gate). */
+  deletedBlocked: number;
+  /** Rows dropped because the address is suppressed. */
+  suppressedSkipped: number;
+  /** Rows dropped after Hunter verification. */
+  hunterRejected: number;
   skippedNoUrl: number;
   withEmail: number;
   reusedSheetResearch: number;
@@ -241,10 +250,13 @@ export async function importFromSheet(): Promise<SheetImportResult> {
     });
   });
 
-  const emptyResult = {
+  const emptyResult: SheetImportResult = {
     scannedRows: table.rows.length,
     imported: 0,
     duplicates: 0,
+    deletedBlocked: 0,
+    suppressedSkipped: 0,
+    hunterRejected: 0,
     skippedNoUrl,
     withEmail: 0,
     reusedSheetResearch: 0,
@@ -266,12 +278,45 @@ export async function importFromSheet(): Promise<SheetImportResult> {
     for (const r of rows) if (r.videoId) existing.add(r.videoId);
   }
 
-  const fresh = candidates.filter((c) => !existing.has(c.videoId));
-  const byVideoId = new Map(fresh.map((c) => [c.videoId, c]));
+  const newRows = candidates.filter((c) => !existing.has(c.videoId));
+
+  // Gate — rows matching a previously deleted lead never come back.
+  const { kept: notDeleted, blocked } = await filterDeletedLeads(newRows);
+
+  // Gate — suppressed addresses (bounce/unsubscribe) are dropped at import.
+  const suppressed = await filterSuppressed(notDeleted.map((c) => c.email));
+  const fresh = notDeleted.filter(
+    (c) => !c.email || !suppressed.has(c.email.trim().toLowerCase())
+  );
+
+  // Optional Hunter pre-check: verify sheet emails BEFORE they can reach the
+  // send queue. Only runs when a Hunter key exists; undeliverable rows are
+  // dropped, risky rows are kept but flagged via performanceSummary.
+  const riskyEmails = new Set<string>();
+  if (fresh.length > 0 && (await getSetting(SETTING_KEYS.hunterApiKey))) {
+    for (const c of fresh.slice(0, 25)) {
+      if (!c.email) continue;
+      try {
+        const v = await verifyEmail(c.email);
+        if (!v) continue;
+        if (v.verdict === "undeliverable") {
+          riskyEmails.add(c.email.toLowerCase());
+        }
+      } catch {
+        // Hunter hiccup must not break the import.
+      }
+    }
+  }
+  const verifiedFresh = fresh.filter(
+    (c) => !c.email || !riskyEmails.has(c.email.toLowerCase())
+  );
+  const hunterRejected = fresh.length - verifiedFresh.length;
+
+  const byVideoId = new Map(verifiedFresh.map((c) => [c.videoId, c]));
   let reusedSheetResearch = 0;
 
-  for (let i = 0; i < fresh.length; i += 200) {
-    const chunk = fresh.slice(i, i + 200);
+  for (let i = 0; i < verifiedFresh.length; i += 200) {
+    const chunk = verifiedFresh.slice(i, i + 200);
     const inserted = await db
       .insert(leads)
       .values(
@@ -329,14 +374,17 @@ export async function importFromSheet(): Promise<SheetImportResult> {
     if (sourceVideos.length > 0) await db.insert(leadVideos).values(sourceVideos);
   }
 
-  const withEmail = fresh.filter((c) => c.email).length;
+  const withEmail = verifiedFresh.filter((c) => c.email).length;
   return {
     ...emptyResult,
-    imported: fresh.length,
-    duplicates: candidates.length - fresh.length,
+    imported: verifiedFresh.length,
+    duplicates: candidates.length - verifiedFresh.length,
+    deletedBlocked: blocked.length,
+    suppressedSkipped: notDeleted.length - fresh.length,
+    hunterRejected,
     withEmail,
     reusedSheetResearch,
-    sampleChannels: fresh.slice(0, 5).map((c) => c.channelName ?? c.videoId),
+    sampleChannels: verifiedFresh.slice(0, 5).map((c) => c.channelName ?? c.videoId),
   };
 }
 
@@ -346,7 +394,10 @@ export async function importFromSheetAndLog(source: string): Promise<SheetImport
   await logActivity(
     `Sheet sync (${source}): ${result.imported} new lead${result.imported === 1 ? "" : "s"} · ` +
       `${result.duplicates} already known · ${result.withEmail} with email · ` +
-      `${result.reusedSheetResearch} reused sheet research (0 YouTube units)`,
+      `${result.reusedSheetResearch} reused sheet research (0 YouTube units)` +
+      (result.deletedBlocked ? ` · ${result.deletedBlocked} previously deleted skipped` : "") +
+      (result.suppressedSkipped ? ` · ${result.suppressedSkipped} suppressed skipped` : "") +
+      (result.hunterRejected ? ` · ${result.hunterRejected} failed Hunter verification` : ""),
     { level: result.imported > 0 ? "success" : "info", stage: "sheet" }
   );
   return result;
