@@ -4,7 +4,6 @@ import { testGmail } from "@/lib/gmail";
 import { DEFAULT_GEMINI_MODEL, getSetting, SETTING_KEYS } from "@/lib/settings";
 import { getLLMConfig, testLocalLLM } from "@/lib/llm";
 import { testReplyScope } from "@/lib/gmail-poll";
-import { verifyEmail } from "@/lib/hunter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -51,13 +50,15 @@ export async function POST(request: Request) {
     }
 
     if (service === "hunter") {
+      // Deliberately does NOT call Hunter: every Hunter request costs a credit
+      // and the user does their lookups manually. This only confirms a key is
+      // stored, so the Test button can never spend anything.
       const key = await getSetting(SETTING_KEYS.hunterApiKey);
       if (!key) throw new Error("No Hunter API key saved yet.");
-      const v = await verifyEmail("test@hunter.io");
-      if (!v) throw new Error("Hunter returned no result.");
       return Response.json({
-        ok: v.verdict !== "undeliverable",
-        detail: `Hunter reachable — status "${v.status}", score ${v.score}.`,
+        ok: true,
+        detail:
+          "Hunter key saved. The app never calls Hunter on its own — finding an email is the Find email button on a lead, which you trigger manually.",
       });
     }
 

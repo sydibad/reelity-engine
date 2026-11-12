@@ -9,6 +9,39 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.4)
+
+### Changed
+- **Hunter is now a finder, not a verifier.** The app no longer verifies addresses at all, and
+  it never contacts Hunter on its own. Hunter credits are shared with your own manual lookups,
+  so the system must not spend them.
+- `verifyEmail()` / `verifyLeadEmail()` are **deleted**, not disabled. `src/app/api/hunter/verify`
+  is replaced by `src/app/api/hunter/find`.
+
+### Added
+- **Find email** button on a lead that has no address. One click spends exactly one credit and
+  runs a Hunter *domain-search* against the channel's company domain; the best match is saved and
+  every alternative is listed with its confidence so you can pick a different one.
+  - Disabled when the lead already has an email, and the server refuses with
+    `skipped: "has_email"` before contacting Hunter — a double-click cannot double-spend.
+  - Channels that expose only YouTube/social/free-mail links are refused with
+    `skipped: "no_domain"` rather than paying for an empty result.
+  - The button confirms the credit cost before it runs.
+- `HUNTER_BASE_URL` override for local testing, mirroring `GOOGLE_SHEETS_BASE_URL`.
+
+### Removed
+- **Automatic pre-send verification** in `src/lib/pipeline.ts`. Sending no longer waits on, or
+  pays for, a Hunter request.
+- **The credit-spending Settings probe.** "Test Hunter" (which verified `test@hunter.io` for a
+  real credit) is now **Check key is saved** — it confirms a key is stored and calls nothing.
+- The **Hunter** verify button on the lead page.
+
+### Fixed
+- Settings → Email enrichment described the old automatic verification. It now states plainly
+  that only the Find email button spends a credit.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.3)
 
 ### Fixed
