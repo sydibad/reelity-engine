@@ -49,8 +49,25 @@ export const SETTING_KEYS = {
   trackingSyncCursor: "TRACKING_SYNC_CURSOR",
   openTrackingEnabled: "OPEN_TRACKING_ENABLED",
   clickTrackingEnabled: "CLICK_TRACKING_ENABLED",
-  // Advanced Features
+  // Public origin of this app — used to build the opt-out link in the footer.
+  publicUrl: "PUBLIC_APP_URL",
+  // Reply / bounce polling through the existing Gmail OAuth
+  replyTrackingEnabled: "REPLY_TRACKING_ENABLED",
+  replySyncCursor: "REPLY_SYNC_CURSOR",        // epoch ms of last polled message
+  replySyncLastAt: "REPLY_SYNC_LAST_AT",
+  replySyncLastResult: "REPLY_SYNC_LAST_RESULT",
+  // A/B testing definitions (JSON: { A: {…}, B: {…} })
+  abVariants: "AB_VARIANTS",
+  abTestEnabled: "AB_TEST_ENABLED",
+  // Custom tags created by the user (JSON array of strings)
+  customTags: "CUSTOM_TAGS",
+  // Multi-sender rotation (JSON array of "Name <email>" entries)
+  senderPool: "SENDER_POOL",
+  senderRotationEnabled: "SENDER_ROTATION_ENABLED",
+  // Follow-ups
   autoFollowUpEnabled: "AUTO_FOLLOW_UP_ENABLED",
+  followupDelayDays: "FOLLOWUP_DELAY_DAYS",
+  followupMaxCount: "FOLLOWUP_MAX_COUNT",
   warmupEnabled: "WARMUP_ENABLED",
   hunterApiKey: "HUNTER_API_KEY",
 } as const;
@@ -59,6 +76,11 @@ export const DEFAULT_SCHEDULE_TIME = "07:00";
 export const DEFAULT_AUTO_SEND_INTERVAL = 5;  // minutes between emails
 export const DEFAULT_AUTO_SEND_START = 9;     // 9 AM
 export const DEFAULT_AUTO_SEND_END = 17;      // 5 PM
+
+export const DEFAULT_FOLLOWUP_DELAY_DAYS = 4;
+export const DEFAULT_FOLLOWUP_MAX_COUNT = 2;
+export const BOUNCE_ALERT_THRESHOLD = 0.03; // 3% of sends
+export const AB_SAMPLE_MIN_SENDS = 100;      // "100+ sends per variant" note
 
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_SEND_LIMIT = 40;

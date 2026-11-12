@@ -1,11 +1,14 @@
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
-import { getGmailTokens } from "@/lib/gmail";
+import { getGmailTokens, hasReplyScope } from "@/lib/gmail";
 import { getSendDailyLimit, getSetting, SETTING_KEYS, DEFAULT_GEMINI_MODEL } from "@/lib/settings";
 import { pruneActivity } from "@/lib/activity";
 import { describeError } from "@/lib/errors";
 import { checkSchemaDrift } from "@/lib/schema-check";
+import { BOUNCE_ALERT_THRESHOLD, AB_SAMPLE_MIN_SENDS } from "@/lib/settings";
+import { variantPerformance } from "@/lib/variants";
+import { followupStatus } from "@/lib/followups";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,9 @@ export async function GET() {
         sentToday: 0,
         approvedReady: 0,
         failedRecent: [],
+        outcomes: null,
+        variants: [],
+        followups: null,
         integrations: null,
       });
     }
@@ -70,7 +76,38 @@ export async function GET() {
         .where(and(eq(leads.status, "researched"), isNull(leads.longformCount))),
     ]);
 
+    // Outcome health: reply/bounce rates + the 3% bounce banner.
+    const [outcomes] = await db
+      .select({
+        sent: sql<number>`count(${leads.sentAt})::int`,
+        replied: sql<number>`count(${leads.repliedAt})::int`,
+        bounced: sql<number>`count(${leads.bouncedAt})::int`,
+        unsubscribed: sql<number>`count(${leads.unsubscribedAt})::int`,
+        opened: sql<number>`count(${leads.openedAt})::int`,
+      })
+      .from(leads)
+      .where(sql`${leads.sentAt} is not null`);
+
+    const sentTotal = outcomes?.sent ?? 0;
+    const bounceRate = sentTotal > 0 ? ((outcomes?.bounced ?? 0) / sentTotal) * 100 : 0;
+    const replyRate = sentTotal > 0 ? ((outcomes?.replied ?? 0) / sentTotal) * 100 : 0;
+
+    let variants: Awaited<ReturnType<typeof variantPerformance>> = [];
+    let followups: Awaited<ReturnType<typeof followupStatus>> | null = null;
+    try {
+      variants = await variantPerformance();
+      followups = await followupStatus();
+    } catch {
+      /* analytics is optional — never block the dashboard */
+    }
+
     const gmailTokens = await getGmailTokens();
+    let replyScopeOk = false;
+    try {
+      replyScopeOk = await hasReplyScope();
+    } catch {
+      replyScopeOk = false;
+    }
     const [
       ytKey,
       geminiKey,
@@ -109,6 +146,20 @@ export async function GET() {
       sentToday: sentToday[0]?.c ?? 0,
       approvedReady: approvedReady[0]?.c ?? 0,
       failedRecent,
+      outcomes: {
+        sent: sentTotal,
+        replied: outcomes?.replied ?? 0,
+        bounced: outcomes?.bounced ?? 0,
+        unsubscribed: outcomes?.unsubscribed ?? 0,
+        opened: outcomes?.opened ?? 0,
+        replyRate,
+        bounceRate,
+        bounceThreshold: BOUNCE_ALERT_THRESHOLD * 100,
+        bounceAlert: sentTotal > 0 && bounceRate > BOUNCE_ALERT_THRESHOLD * 100,
+        sampleMin: AB_SAMPLE_MIN_SENDS,
+      },
+      variants,
+      followups,
       integrations: {
         youtube: Boolean(ytKey),
         gemini: Boolean(geminiKey),
@@ -117,6 +168,8 @@ export async function GET() {
         localLlm: localReady,
         gmail: Boolean(gmailTokens),
         gmailEmail: gmailTokens?.email ?? null,
+        gmailReplyScope: replyScopeOk,
+        gmailNeedsReconnect: Boolean(gmailTokens) && !replyScopeOk,
         geminiModel: geminiModel || DEFAULT_GEMINI_MODEL,
         sendDailyLimit,
         sheet: Boolean(sheetId && sheetServiceAccount),

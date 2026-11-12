@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlarmClock,
   CheckCircle2,
@@ -676,8 +677,16 @@ export default function SourcePage() {
 
             <div className="mt-3 border border-warn/30 bg-warn/5 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-warn/80">
               Only approved leads are sent. Nothing fires without your explicit approval toggle on
-              each lead or bulk-approve in the pipeline. The interval prevents burst-sending and
-              keeps your Gmail sender reputation healthy.
+              each lead or bulk-approve in the pipeline. The daily limit, drip interval and sending
+              window are enforced in code (<span className="text-warn">src/lib/sending.ts</span>) —
+              suppressed addresses are skipped and every email carries an opt-out footer.
+            </div>
+            <div className="mt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
+              Multi-sender rotation, reply/bounce detection and follow-ups live on the{" "}
+              <Link href="/settings" className="text-accent hover:text-white">
+                Connections page
+              </Link>
+              .
             </div>
           </div>
         </Panel>

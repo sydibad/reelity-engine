@@ -1,0 +1,201 @@
+# Changelog — Reelity Outbound OS
+
+All notable changes to this program are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is
+calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
+
+> **Maintenance rule:** every feature added or removed must land with (a) an entry in this
+> file and (b) a matching update to `technical_manual.md`.
+
+---
+
+## [Unreleased] — 2026-11-12
+
+This release closes the outcome-tracking, analytics, sending-hygiene and pipeline-UX gaps
+reported against v1.0. Nothing from the original program was removed.
+
+### Added — reply, bounce & unsubscribe detection
+- **Gmail reply polling** (`src/lib/replies.ts`, `src/lib/gmail-poll.ts`). Polls the existing
+  Gmail OAuth connection for new inbound mail and writes `repliedAt`, `bouncedAt` and
+  `unsubscribedAt`, which previously had no writer at all (so reply rate and the 3% bounce
+  alert were always 0).
+- **Incremental, idempotent cursor** stored in `settings.REPLY_SYNC_CURSOR`; each Gmail message
+  id is recorded in the new `inbound_messages` table under a unique index, so a repeated poll
+  skips work instead of double-counting.
+- **Lead matching order**: thread id → `In-Reply-To` → `References` → sender address.
+- **Classification**: genuine reply, auto-reply, out-of-office, hard bounce, soft bounce,
+  unsubscribe request. Hard bounces and unsubscribes update the lead *and* the suppression list.
+- **`gmail.readonly` scope** is explicitly requested by the OAuth flow, and the app now records
+  the granted scopes. Installs connected before this release are told to **reconnect Gmail** in
+  Settings and on the dashboard.
+- New API: `GET/POST /api/replies` (status, manual poll, enable/disable).
+
+### Added — suppression list
+- Hard bounces, unsubscribe requests, Hunter failures and manual entries all write to
+  `suppressions` (now with `note` + `lead_id`).
+- The send stage, the auto-sender, the follow-up engine, the manual import, the sheet importer
+  and YouTube discovery all skip suppressed addresses.
+- New API + Settings panel: `/api/suppressions` (list, add, remove).
+- One-click **unsubscribe landing page** at `/u/<token>` backed by `/api/unsubscribe`, and an
+  opt-out footer on every outbound email.
+
+### Added — A/B testing
+- Variant definitions (`A`, `B`) with a **prompt instruction**, **subject instruction** and
+  optional **subject prefix**, editable in Settings → A/B testing.
+- Leads are assigned **50/50 at generation time** using a balance-aware picker; `variantId` is
+  written through a single guarded path and can never change afterwards.
+- Per-variant **sent / replied / reply rate** in Settings, the Command Center and the KPI
+  dashboard, each with the “100+ sends per variant” sample-size note.
+- Backfill action to assign variants to pre-existing leads.
+- New API: `GET/POST /api/variants`.
+
+### Added — multi-sender rotation & follow-ups
+- **Sender rotation** (`src/lib/sending.ts`): a sender pool setting, least-used-in-24h
+  selection, and `leads.sender_email` recorded on every send.
+- **Follow-ups implemented** (previously a documented placeholder): replies in the original
+  Gmail thread after a configurable delay, up to a max count, automatically stopped by a reply,
+  bounce, unsubscribe or suppression.
+- New API: `GET/POST /api/followups`.
+
+### Added — custom tags
+- Free-text tags per lead (`leads.tags`, JSON array) with a user-managed vocabulary
+  (`settings.CUSTOM_TAGS`) so users can create tags like “Email not found”.
+- New API: `GET/POST /api/tags` (add, remove, rename — rename rewrites existing leads).
+- Tag editing on the lead detail page; tag chips and a tag filter in the pipeline.
+
+### Added — deleted-lead gate
+- Deletes now write a tombstone to `deleted_leads` (video id, channel id, channel URL, email).
+- Manual import, sheet sync and native discovery all consult the gate, so no lead from a newer
+  batch can match a previously deleted lead.
+- New API: `GET/POST /api/deleted-leads` (list tombstones, restore one).
+
+### Added — custom date ranges on the KPI dashboard
+- Presets: 24h, 7d, 30d, 90d, month-to-date, year-to-date, all time.
+- Custom pickers: a **single day** (e.g. 11 November), a **whole month** (e.g. November), or an
+  arbitrary date range.
+
+### Changed — analytics & dashboard correctness
+- **Per-link click breakdown** (booking link vs website link) now joins the Worker’s `links`
+  table through a local `tracking_links` mirror.
+- **Scanner/proxy opens** are reported separately as “possible opens” and excluded from the
+  main open rate.
+- **Niche chart** now plots **reply rate** (with send counts alongside) instead of raw reply
+  counts.
+- **Click rate** is defined once as **clicks ÷ sends** and labelled that way in the UI and the
+  funnel.
+- **Daily trend raw SQL** casts every aggregate (`::int`) because Postgres returns counts as
+  strings. Confirmed the project uses drizzle’s **node-postgres** driver, so
+  `db.execute(...).rows` is correct.
+- **“not opened” → “no open recorded”** in the pipeline table, because image blocking hides real
+  opens.
+- **Bounce banner** uses the true bounce rate (bounced ÷ sent) against the 3% threshold and only
+  appears once bounce detection has produced data.
+- `src/lib/analytics.ts` was split: prompt/research metrics moved to `src/lib/metrics.ts`, the
+  outcome analytics live in `analytics.ts`.
+
+### Changed — settings & sending hygiene
+- Settings page states plainly that **saved values override `.env`**.
+- **Tracking domain normalized on save** (forces `https://`, strips the trailing slash/path);
+  secret fields are masked in the API response and never echoed back.
+- **Daily limit (default 40), drip interval and sending window are enforced in code**
+  (`src/lib/sending.ts`) for the manual send button, the send stage and the auto-sender.
+- **HTML part**: the inline `style` attribute was removed so messages look like a plain
+  personal email.
+- **Hunter.io is now actually used**: addresses are verified before they enter the send queue
+  (undeliverable → suppressed, risky → held), and sheet imports pre-verify.
+
+### Changed — pipeline UX
+- Returning from a lead page restores the pipeline tab, search, tag filter **and exact scroll
+  position**.
+- Search covers channel, email, video id, niche and tags; a tag filter was added.
+- Approve / Requeue / Delete bulk actions are in a **sticky bar** that floats over the page.
+- Delete is available per row and on the lead page.
+- The lead page header (Approve, Re-send, Delete) is sticky.
+
+### Fixed
+- `repliedAt` / `bouncedAt` were declared but never written — the reply rate and bounce alert
+  were permanently zero.
+- `variantId` existed in the schema but nothing assigned or applied it.
+- Reply-rate and bounce-rate KPIs now reflect real data end-to-end.
+- **Bounce classification false positive.** Senders like `noreply@` / `do-not-reply@` are used
+  for auto-acknowledgements as often as for bounces, so those addresses no longer classify as a
+  bounce on the sender alone; they now require delivery-status evidence (a DSN subject/body).
+  Only true bounce agents (`mailer-daemon`, `postmaster`, `bounce[s]`) classify on sender.
+- `replyBreakdown` could report fewer genuine replies than the funnel when a lead carried
+  `repliedAt` without an inbound row (manual edit, or a grant predating reply polling); the
+  breakdown now never under-reports the funnel.
+
+### Verified
+Checked against a live PostgreSQL 18 instance with seeded leads, not just type-checking:
+
+- Boot-time `ensureSchema` created all 11 tables on a blank database, including the new
+  `deleted_leads`, `inbound_messages` and `tracking_links`.
+- Every route responds: `/api/{health,stats,analytics,variants,suppressions,tags,deleted-leads,followups,replies}`.
+- Every page renders 200: `/`, `/leads`, `/leads/[id]`, `/analytics`, `/settings`, `/source`,
+  `/discover`, `/customize`, `/u/[token]`.
+- Analytics with seeded data: 6 sent / 3 opened / 2 replied / 1 bounced produced openRate 50,
+  replyRate 33.3, bounceRate 16.7 with `bounceAlert: true`; proxy open counted separately as
+  `possibleOpens: 1`; per-link split booking 1 click / website 1 click at 50% share each;
+  `::int` casts confirmed (no string counts in `dailyTrend`).
+- Custom ranges: `?from=2026-11-11&to=2026-11-11` → “November 11, 2026” with 2 sent;
+  `?month=2026-11` → “November 2026” with 6 sent.
+- Import gate: pasting three URLs (one clean, one tombstoned email, one suppressed email)
+  returned `imported: 1, deletedBlocked: 1, suppressed: 1`.
+- Send stage: a suppressed lead was skipped with
+  “Skipped — address is on the suppression list.”, and a clean lead reached Gmail and failed only
+  on the absent OAuth grant.
+- Unsubscribe: `POST /api/unsubscribe` set `unsubscribedAt`, forced `approved: false`, and added
+  the address to the suppression list.
+- Settings save normalized `track.example.com/sub/path/` → `https://track.example.com`.
+- Variant save + tag vocabulary round-tripped through their APIs.
+- Classification unit checks: genuine / auto-reply / out-of-office / hard bounce / soft bounce /
+  unsubscribe — 6/6 after the bounce fix above.
+- Footer/idempotency/sender-pool unit checks — 7/7.
+
+Not exercised end-to-end because it needs live third-party credentials: the Gmail read/poll and
+threaded follow-up *sends*, Gemini generation, YouTube research, the Hunter API, and the
+Cloudflare Worker tracking ingestion (only its stored output was replayed). Those paths are
+type-checked and fail closed with the messages shown above.
+
+---
+
+## [1.0.0] — Initial program (pre-changelog baseline)
+
+Reconstructed from the v1.0 codebase; this section records the features that existed before
+versioned changelogs were introduced.
+
+### Core pipeline
+- Import YouTube video URLs (paste, API, or an external lead generator) and dedupe by video id.
+- **Stage 01 Research** via the YouTube Data API v3: channel, subscribers, last 20 uploads,
+  median/average views, upload cadence, trend, and a separate Shorts vs long-form split.
+- Channel research cache: a second lead on the same channel costs zero YouTube quota.
+- **Stage 02 Analyze + Write**: Gemini (batched, RPM-paced) or any OpenAI-compatible local
+  model. Produces qualification, opportunity, evidence, subject and a ≤110-word email.
+- Public-email extraction from channel/video descriptions; CAPTCHA-gated emails land in the
+  manual `email_required` queue by design.
+- **Stage 03 Draft / Stage 04 Send** through Gmail OAuth (compose + send + readonly scopes,
+  tokens auto-refreshed).
+- Review gate: nothing is drafted or sent without an explicit approval toggle.
+
+### Lead sources & automation
+- Google Sheets importer with fuzzy column matching and a “reuse sheet research” mode
+  (0 YouTube units) plus optional 20-video enrichment.
+- Native YouTube discovery: keyword search, ICP filters (subscribers, views, recency, country,
+  view/sub ratio), Shorts rejection, one lead per channel, provenance per run.
+- Daily unattended run: sync sheet → discover → research → write → stop at the review gate.
+- Auto-send: drip-sends approved emails one at a time inside a time window.
+
+### Tracking & analytics
+- Cloudflare Worker (`worker/`) serving a 1×1 open pixel, link redirector, event API and D1
+  storage; events synced into Postgres with a cursor.
+- Tracking toggles for opens and clicks; multipart/alternative email with a clean text part.
+- KPI dashboard: funnel, open/click/reply rates, niche breakdown, A/B variant table, daily
+  sending trend.
+- Live ops log and activity feed; lead scoring and niche tagging.
+
+### Platform
+- Next.js 16 App Router + TypeScript strict, Tailwind v4, Drizzle ORM on PostgreSQL.
+- Self-healing schema sync on boot (`ensureSchema`) so new columns do not need a manual push.
+- Connections page for YouTube, Gemini/local LLM, Gmail, Sheets, tracking, sending rules and the
+  personalisation prompt.
+- Theme customizer (accent colour, density, corner radius) persisted in `localStorage`.

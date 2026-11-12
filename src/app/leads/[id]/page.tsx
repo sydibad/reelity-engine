@@ -9,11 +9,15 @@ import {
   ExternalLink,
   Loader2,
   MailPlus,
+  Plus,
   RefreshCw,
   Save,
   Send,
+  ShieldAlert,
   Sparkles,
+  Tags,
   Trash2,
+  X,
 } from "lucide-react";
 import { Btn, cx, Panel, PanelHeader, StatusPill, Toggle } from "@/components/ui";
 import { formatDuration, formatNumber, timeAgo } from "@/lib/constants";
@@ -60,6 +64,19 @@ interface LeadDetail {
   gmailDraftId: string | null;
   sentAt: string | null;
   createdAt: string;
+  variantId: string | null;
+  tags: string | null;
+  trackingToken: string | null;
+  openedAt: string | null;
+  clickedAt: string | null;
+  repliedAt: string | null;
+  bouncedAt: string | null;
+  unsubscribedAt: string | null;
+  replyType: string | null;
+  bounceType: string | null;
+  senderEmail: string | null;
+  followupCount: number | null;
+  lastFollowupAt: string | null;
 }
 
 interface VideoRow {
@@ -98,6 +115,10 @@ export default function LeadDetailPage() {
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [copy, setCopy] = useState("");
+  const [suppressed, setSuppressed] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagVocab, setTagVocab] = useState<string[]>([]);
+  const [newTag, setNewTag] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/leads/${params.id}`);
@@ -111,11 +132,29 @@ export default function LeadDetailPage() {
     setEmail(data.lead?.email ?? "");
     setSubject(data.lead?.emailSubject ?? "");
     setCopy(data.lead?.emailCopy ?? "");
+    setSuppressed(Boolean(data.suppressed));
+    try {
+      setTags(JSON.parse(data.lead?.tags ?? "[]"));
+    } catch {
+      setTags([]);
+    }
   }, [params.id]);
+
+  const loadTags = useCallback(async () => {
+    const res = await fetch("/api/tags");
+    const d = await res.json();
+    setTagVocab(d.custom ?? []);
+  }, []);
+
+  // Navigating back must land on the pipeline at the exact scroll offset.
+  const goBack = () => {
+    router.push("/leads");
+  };
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadTags();
+  }, [load, loadTags]);
 
   const note = (msg: string) => {
     setFlash(msg);
@@ -154,7 +193,7 @@ export default function LeadDetailPage() {
   if (notFound) {
     return (
       <div className="px-8 py-10">
-        <button onClick={() => router.back()} className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-zinc-500 hover:text-white">
+        <button onClick={goBack} className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-zinc-500 hover:text-white">
           <ArrowLeft className="h-3.5 w-3.5" /> Back
         </button>
         <div className="mt-10 font-display text-xl text-zinc-400">Lead not found.</div>
@@ -176,11 +215,11 @@ export default function LeadDetailPage() {
 
   return (
     <div className="px-6 py-6 lg:px-8">
-      {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
+      {/* header — sticky so Approve/Delete/Re-send stay reachable while scrolling */}
+      <div className="sticky top-0 z-30 -mx-6 flex flex-wrap items-center justify-between gap-4 border-b border-line bg-void/95 px-6 py-3 backdrop-blur lg:-mx-8 lg:px-8">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => router.push("/leads")}
+            onClick={goBack}
             className="flex h-8 w-8 cursor-pointer items-center justify-center border border-line text-zinc-500 transition-colors hover:border-line2 hover:text-white"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -240,7 +279,7 @@ export default function LeadDetailPage() {
             variant="danger"
             onClick={async () => {
               await fetch(`/api/leads/${lead.id}`, { method: "DELETE" });
-              router.push("/leads");
+              goBack();
             }}
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -258,6 +297,128 @@ export default function LeadDetailPage() {
           {lead.error}
         </div>
       )}
+
+      {/* Tags + outcome strip */}
+      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Panel>
+          <PanelHeader
+            title="Tags"
+            right={<Tags className="h-3.5 w-3.5 text-zinc-600" />}
+          />
+          <div className="p-4">
+            <div className="flex flex-wrap gap-2">
+              {tags.length === 0 && (
+                <span className="font-mono text-[10px] text-zinc-600">
+                  No tags yet — add “Email not found”, “Price sent”, anything you need.
+                </span>
+              )}
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  className="flex items-center gap-2 border border-line bg-panel2 px-2 py-0.5 font-mono text-[10px] text-zinc-200"
+                >
+                  {t}
+                  <button
+                    className="cursor-pointer text-zinc-600 hover:text-danger"
+                    onClick={async () => {
+                      const next = tags.filter((x) => x !== t);
+                      setTags(next);
+                      await patch({ tags: next });
+                    }}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={async (e) => {
+                  if (e.key !== "Enter" || !newTag.trim()) return;
+                  const tag = newTag.trim();
+                  const next = [...new Set([...tags, tag])];
+                  setTags(next);
+                  setNewTag("");
+                  await patch({ tags: next });
+                }}
+                placeholder="Add a tag and press Enter"
+                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+              />
+              <Btn
+                onClick={async () => {
+                  if (!newTag.trim()) return;
+                  const tag = newTag.trim();
+                  const next = [...new Set([...tags, tag])];
+                  setTags(next);
+                  setNewTag("");
+                  await patch({ tags: next });
+                }}
+                disabled={!newTag.trim()}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Btn>
+            </div>
+
+            {tagVocab.length > 0 && (
+              <div className="mt-3">
+                <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Your tag vocabulary
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {tagVocab
+                    .filter((t) => !tags.includes(t))
+                    .map((t) => (
+                      <button
+                        key={t}
+                        onClick={async () => {
+                          const next = [...tags, t];
+                          setTags(next);
+                          await patch({ tags: next });
+                        }}
+                        className="cursor-pointer border border-line px-2 py-0.5 font-mono text-[10px] text-zinc-500 hover:border-line2 hover:text-white"
+                      >
+                        + {t}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Outcome & tracking"
+            right={
+              suppressed ? (
+                <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.15em] text-danger">
+                  <ShieldAlert className="h-3 w-3" /> Suppressed
+                </span>
+              ) : undefined
+            }
+          />
+          <div className="grid grid-cols-2 gap-3 p-4">
+            <Metric label="Variant" value={lead.variantId ?? "—"} hint="fixed at generation" />
+            <Metric label="Follow-ups" value={String(lead.followupCount ?? 0)} hint={lead.lastFollowupAt ? timeAgo(lead.lastFollowupAt) : "none sent"} />
+            <Metric label="Opened" value={lead.openedAt ? timeAgo(lead.openedAt) : "no open recorded"} hint="image blocking can hide opens" />
+            <Metric label="Clicked" value={lead.clickedAt ? timeAgo(lead.clickedAt) : "—"} />
+            <Metric
+              label="Replied"
+              value={lead.repliedAt ? timeAgo(lead.repliedAt) : "—"}
+              hint={lead.replyType ? lead.replyType.replace("_", " ") : undefined}
+            />
+            <Metric
+              label="Bounce"
+              value={lead.bouncedAt ? `${lead.bounceType ?? "bounce"} · ${timeAgo(lead.bouncedAt)}` : "—"}
+            />
+            <Metric label="Unsubscribed" value={lead.unsubscribedAt ? timeAgo(lead.unsubscribedAt) : "—"} />
+            <Metric label="Sender" value={lead.senderEmail ?? "—"} hint="rotation picks the least-used sender" />
+          </div>
+        </Panel>
+      </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
         {/* LEFT — research */}

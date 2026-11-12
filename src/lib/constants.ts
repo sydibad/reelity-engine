@@ -139,6 +139,37 @@ export function formatDuration(sec: number | null | undefined): string {
 
 export const POLL_MS = 1600;
 
+export interface OutcomePayload {
+  sent: number;
+  replied: number;
+  bounced: number;
+  unsubscribed: number;
+  opened: number;
+  replyRate: number;
+  bounceRate: number;
+  bounceThreshold: number;
+  bounceAlert: boolean;
+  sampleMin: number;
+}
+
+export interface VariantStatPayload {
+  variant: string;
+  assigned: number;
+  sent: number;
+  replied: number;
+  bounced: number;
+  replyRate: number;
+  bounceRate: number;
+}
+
+export interface FollowupPayload {
+  enabled: boolean;
+  delayDays: number;
+  maxCount: number;
+  eligible: number;
+  due: number;
+}
+
 export interface StatsPayload {
   schemaDrift?: string[];
   counts: Record<string, number>;
@@ -147,6 +178,9 @@ export interface StatsPayload {
   createdToday: number;
   sentToday: number;
   approvedReady: number;
+  outcomes?: OutcomePayload | null;
+  variants?: VariantStatPayload[];
+  followups?: FollowupPayload | null;
   failedRecent: Array<{
     id: number;
     channelName: string | null;

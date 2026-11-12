@@ -7,13 +7,19 @@ import {
   fetchVideoSeed,
   parseVideoId,
 } from "./youtube";
-import { computeMetrics, extractPublicEmail } from "./analytics";
+import { computeMetrics, extractPublicEmail } from "./metrics";
 import type { GeminiAnalysis } from "./gemini";
 import { analyzeMany, analyzeOne, getLLMConfig } from "./llm";
 import { createDraft, deleteDraft, sendMessage } from "./gmail";
 import { logActivity } from "./activity";
 import { generateTrackingToken, wrapLinks, appendPixel } from "./tracking";
 import { calculateLeadScore, detectNiche } from "./intelligence";
+import { applyFooter, checkSendHygiene, pickSender, recordWarmupSend } from "./sending";
+import { assignVariantForLead, variantContext, type VariantPromptContext } from "./variants";
+import { rememberTrackingLink } from "./analytics";
+import { isSuppressed } from "./suppression";
+import { getGmailTokens } from "./gmail";
+import { verifyLeadEmail } from "./hunter";
 import {
   DEFAULT_GEMINI_BATCH_SIZE,
   DEFAULT_GEMINI_MODEL,
@@ -325,7 +331,8 @@ function buildPrompt(
 async function prepareLeadPrompt(
   lead: Lead,
   template: string,
-  senderName: string
+  senderName: string,
+  variant: VariantPromptContext | null = null
 ): Promise<{ titleLines: string[]; prompt: string }> {
   if (!lead.channelName) throw new Error("Lead has not been researched yet.");
   const vids = await db.select().from(leadVideos).where(eq(leadVideos.leadId, lead.id));
@@ -388,7 +395,19 @@ async function prepareLeadPrompt(
     sourceVideoBlock
   );
 
+  // A/B variant instructions are appended last so they win over the generic
+  // template guidance. The variant is fixed per lead before we get here.
+  const variantBlock = variant
+    ? "\n\nA/B TEST VARIANT " +
+      variant.id +
+      " (obey strictly, this is the tested treatment):" +
+      (variant.instruction ? `\n- ${variant.instruction}` : "") +
+      (variant.subjectInstruction ? `\n- Subject line: ${variant.subjectInstruction}` : "") +
+      (variant.subjectPrefix ? `\n- Start the subject exactly with: "${variant.subjectPrefix}"` : "")
+    : "";
+
   const reinforcedPrompt = prompt +
+    variantBlock +
     "\n\nCRITICAL INSTRUCTIONS:" +
     "\n- This lead is already PRE-QUALIFIED. Do NOT evaluate if they are a good fit." +
     "\n- Your ONLY job is to extract the angle and write the email." +
@@ -399,7 +418,12 @@ async function prepareLeadPrompt(
 }
 
 /** Applies one Gemini analysis to one lead: write copy + resolve email. */
-async function applyAnalysis(lead: Lead, analysis: GeminiAnalysis, videoTitles: string[]): Promise<void> {
+async function applyAnalysis(
+  lead: Lead,
+  analysis: GeminiAnalysis,
+  videoTitles: string[],
+  variant: VariantPromptContext | null = null
+): Promise<void> {
   // Email resolution — never touches YouTube's CAPTCHA gate.
   let email = lead.email;
   let emailSource = lead.emailSource;
@@ -421,13 +445,19 @@ async function applyAnalysis(lead: Lead, analysis: GeminiAnalysis, videoTitles: 
         sourceVideoViews: lead.sourceVideoViews,
       });
 
+      // Apply the variant's literal subject prefix (if any) exactly once.
+      let subject = analysis.subject;
+      if (variant?.subjectPrefix && !subject.toLowerCase().startsWith(variant.subjectPrefix.toLowerCase())) {
+        subject = `${variant.subjectPrefix}${subject}`;
+      }
+
       await db
         .update(leads)
         .set({
           aiQualified: true,
           aiOpportunity: analysis.opportunity,
           aiReason: analysis.reason,
-          emailSubject: analysis.subject,
+          emailSubject: subject,
           emailCopy: analysis.email,
           email,
           emailSource,
@@ -489,11 +519,19 @@ export async function runGenerate(opts: {
     const chunk = queue.slice(i, i + chunkSize);
 
     // Build prompts (fast, local DB work — no API pressure).
-    const prepared: Array<{ lead: Lead; prompt: string; titles: string[] }> = [];
+    const prepared: Array<{
+      lead: Lead;
+      prompt: string;
+      titles: string[];
+      variant: VariantPromptContext | null;
+    }> = [];
     for (const lead of chunk) {
       try {
-        const { prompt, titleLines } = await prepareLeadPrompt(lead, template, senderName);
-        prepared.push({ lead, prompt, titles: titleLines });
+        // Variant is assigned ONCE, here, at generation time.
+        const variantId = await assignVariantForLead(lead);
+        const variant = await variantContext(variantId);
+        const { prompt, titleLines } = await prepareLeadPrompt(lead, template, senderName, variant);
+        prepared.push({ lead, prompt, titles: titleLines, variant });
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Prompt build failed";
         errors.push({ leadId: lead.id, message: msg });
@@ -519,14 +557,14 @@ export async function runGenerate(opts: {
 
     // Apply results (or fall back to individual requests for this chunk).
     for (let j = 0; j < prepared.length; j++) {
-      const { lead, prompt, titles } = prepared[j];
+      const { lead, prompt, titles, variant } = prepared[j];
       try {
         if (!analyses) {
           if (useBatching) await waitForGeminiSlot(gapMs);
           else await sleep(gapMs);
         }
         const analysis = analyses ? analyses[j] : await analyzeOne(llm, prompt);
-        await applyAnalysis(lead, analysis, titles);
+        await applyAnalysis(lead, analysis, titles, variant);
         succeeded++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Generation failed";
@@ -601,6 +639,9 @@ export async function runDraft(opts: {
 export async function runSend(opts: {
   leadIds?: number[];
   limit?: number;
+  /** Manual "Send now" — still respects daily limit + window + suppression,
+   *  but not the drip pause (a human clicked the button). */
+  manual?: boolean;
 }): Promise<StageResult> {
   const dailyLimit = await getSendDailyLimit();
   const startOfToday = new Date();
@@ -618,6 +659,14 @@ export async function runSend(opts: {
   let succeeded = 0;
   let limitReached = false;
 
+  // Connection identity is used for sender rotation + the From header check.
+  let connectedEmail: string | null = null;
+  try {
+    connectedEmail = (await getGmailTokens())?.email ?? null;
+  } catch {
+    connectedEmail = null;
+  }
+
   for (const lead of batch) {
     if (sentToday >= dailyLimit) {
       limitReached = true;
@@ -632,6 +681,53 @@ export async function runSend(opts: {
       if (!lead.emailSubject || !lead.emailCopy)
         throw new Error("No generated email copy yet.");
 
+      // --- SUPPRESSION GATE (hard bounces + unsubscribes never get mail) ---
+      if (await isSuppressed(lead.email)) {
+        await db
+          .update(leads)
+          .set({
+            status: "sent",
+            approved: false,
+            error: "Skipped — address is on the suppression list.",
+            updatedAt: new Date(),
+          })
+          .where(eq(leads.id, lead.id));
+        await logActivity(`Skipped ${lead.email} — suppressed (bounce/unsubscribe)`, {
+          leadId: lead.id,
+          level: "warn",
+          stage: "send",
+        });
+        continue;
+      }
+
+      // --- SENDING HYGIENE (daily limit / window / drip interval) ---
+      const hygiene = await checkSendHygiene({
+        email: lead.email,
+        ignoreInterval: opts.manual === true,
+        ignoreWindow: opts.manual === true,
+      });
+      if (!hygiene.ok) {
+        if (hygiene.reason === "suppressed") {
+          continue;
+        }
+        limitReached = true;
+        await logActivity(hygiene.message ?? "Send blocked by sending hygiene rules", {
+          level: "warn",
+          stage: "send",
+        });
+        break;
+      }
+
+      // --- HUNTER VERIFICATION (only when a Hunter key is configured) -----
+      const verification = await verifyLeadEmail(lead.id);
+      if (!verification.verified) {
+        await logActivity(
+          `Not sent — ${verification.message}`,
+          { leadId: lead.id, level: "warn", stage: "hunter" }
+        );
+        continue;
+      }
+
       // --- OUTCOME TRACKING ---
       const trackingDomain = await getSetting(SETTING_KEYS.trackingDomain);
       const trackingApiKey = await getSetting(SETTING_KEYS.trackingApiKey);
@@ -642,46 +738,78 @@ export async function runSend(opts: {
       let htmlBody: string | undefined;
       const trackingToken = lead.trackingToken || generateTrackingToken();
 
+      // Opt-out footer is part of the copy from now on (idempotent).
+      const publicBase = (await getSetting(SETTING_KEYS.publicUrl)) || "";
+      plainBody = applyFooter(plainBody, { publicBaseUrl: publicBase, token: trackingToken });
+
       if (trackingDomain && trackingApiKey && clickTracking) {
+        // Snapshot the URLs in wrapLinks' own discovery order (L1, L2, …) so the
+        // local mirror can map each click back to its destination — this is what
+        // powers the booking-link vs website-link breakdown.
+        const ordered = orderedUrls(plainBody);
+
         plainBody = await wrapLinks(plainBody, trackingToken, trackingDomain, trackingApiKey);
+
+        // Only links that were actually rewritten are mirrored.
+        const base = trackingDomain.trim().replace(/\/+$/, "");
+        ordered.forEach((url, i) => {
+          const linkId = `L${i + 1}`;
+          if (plainBody.includes(`${base}/c/${trackingToken}/${linkId}`)) {
+            void rememberTrackingLink({ token: trackingToken, linkId, url });
+          }
+        });
       }
 
       if (trackingDomain && openTracking) {
-        // Build a minimal HTML version that looks like a personal email.
-        // Escape HTML entities first, then convert newlines to <br>.
+        // Minimal HTML version that looks like a personal email: NO inline
+        // style attribute on <body> (it makes the message look bulk).
         const escaped = plainBody
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
         const htmlContent = escaped.replace(/\n/g, "<br>");
-        htmlBody = `<!DOCTYPE html><html><body style="font-family:sans-serif;font-size:14px;color:#222;">${htmlContent}</body></html>`;
+        htmlBody = `<!DOCTYPE html><html><body>${htmlContent}</body></html>`;
         htmlBody = appendPixel(htmlBody, trackingToken, trackingDomain);
       }
 
+      // Multi-sender rotation decides which address this send is attributed to.
+      const senderEmail = await pickSender(connectedEmail);
+
       // plainBody is always the clean text fallback.
       // htmlBody (if set) contains the pixel and is sent as the HTML part.
-      await sendMessage({ to: lead.email, subject: lead.emailSubject, body: plainBody, html: htmlBody });
+      const messageId = await sendMessage({
+        to: lead.email,
+        subject: lead.emailSubject,
+        body: plainBody,
+        html: htmlBody,
+      });
+      const threadId = await lookupThreadId(messageId);
       if (lead.gmailDraftId) await deleteDraft(lead.gmailDraftId);
-      
+
       await db
         .update(leads)
         .set({
           status: "sent",
           sentAt: new Date(),
           trackingToken,
+          gmailMessageId: messageId,
+          gmailThreadId: threadId,
+          senderEmail,
           gmailDraftId: null,
           error: null,
           updatedAt: new Date(),
         })
         .where(eq(leads.id, lead.id));
+      await recordWarmupSend(senderEmail, dailyLimit);
       sentToday++;
       succeeded++;
-      await logActivity(`Sent → ${lead.channelName} (${lead.email})`, {
-        leadId: lead.id,
-        level: "success",
-        stage: "send",
-      });
+      await logActivity(
+        `Sent → ${lead.channelName} (${lead.email})${lead.variantId ? ` · variant ${lead.variantId}` : ""}${
+          senderEmail ? ` · from ${senderEmail}` : ""
+        }`,
+        { leadId: lead.id, level: "success", stage: "send" }
+      );
       await sleep(400);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Send failed";
@@ -699,6 +827,45 @@ export async function runSend(opts: {
     limitReached,
     errors,
   };
+}
+
+/**
+ * Mirrors wrapLinks' internal enumeration without touching tracking.ts:
+ * distinct URLs in first-appearance order, trailing punctuation stripped.
+ */
+function orderedUrls(body: string): string[] {
+  const urlRe = /https?:\/\/[^\s<>"']+/g;
+  const seen: string[] = [];
+  const set = new Set<string>();
+  for (const m of body.matchAll(urlRe)) {
+    const url = m[0].replace(/[.,;:!?)\]}]*$/, "");
+    if (!set.has(url)) {
+      set.add(url);
+      seen.push(url);
+    }
+  }
+  return seen;
+}
+
+/**
+ * Gmail's messages/send returns only the new message id. `threadId` is what the
+ * reply poller matches on, so read it back once (cheap messages.get).
+ */
+async function lookupThreadId(messageId: string): Promise<string | null> {
+  if (!messageId) return null;
+  try {
+    const { getValidAccessToken } = await import("./gmail");
+    const { token } = await getValidAccessToken();
+    const res = await fetch(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=minimal`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { threadId?: string };
+    return data.threadId ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- IMPORT

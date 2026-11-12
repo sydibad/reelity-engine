@@ -9,7 +9,9 @@ import {
   type RecentVideo,
   type YouTubeSearchOrder,
 } from "./youtube";
-import { extractPublicEmail } from "./analytics";
+import { extractPublicEmail } from "./metrics";
+import { filterDeletedLeads } from "./deleted-leads";
+import { filterSuppressed } from "./suppression";
 import { getSetting, setSetting, SETTING_KEYS } from "./settings";
 import { logActivity } from "./activity";
 import { ensureSchema } from "./schema-check";
@@ -76,6 +78,10 @@ export interface DiscoveryResult {
   qualified: number;
   imported: number;
   duplicates: number;
+  /** Candidates rejected because they match a previously deleted lead. */
+  deletedBlocked: number;
+  /** Candidates rejected because the contact address is suppressed. */
+  suppressedSkipped: number;
   shortsRejected: number;
   filtersRejected: number;
   sample: DiscoverySample[];
@@ -232,6 +238,8 @@ export async function runDiscovery(
     qualified: 0,
     imported: 0,
     duplicates: 0,
+    deletedBlocked: 0,
+    suppressedSkipped: 0,
     shortsRejected: 0,
     filtersRejected: 0,
     sample: [],
@@ -353,20 +361,46 @@ export async function runDiscovery(
     const knownChannelSet = new Set(knownChannels.map((r) => r.channelId).filter(Boolean));
     const knownUrlSet = new Set(knownUrls.map((r) => r.channelUrl).filter(Boolean));
 
-    const fresh = candidates
-      .filter((c) => {
-        const duplicate =
-          knownVideoSet.has(c.video.videoId) ||
-          knownChannelSet.has(c.channel.channelId) ||
-          knownUrlSet.has(c.channel.channelUrl);
-        if (duplicate) result.duplicates++;
-        return !duplicate;
-      })
+    const notDuplicate = candidates.filter((c) => {
+      const duplicate =
+        knownVideoSet.has(c.video.videoId) ||
+        knownChannelSet.has(c.channel.channelId) ||
+        knownUrlSet.has(c.channel.channelUrl);
+      if (duplicate) result.duplicates++;
+      return !duplicate;
+    });
+
+    // Deleted-lead gate: a channel/video/email the user deleted must not be
+    // re-imported by a newer discovery batch.
+    const { kept: notDeleted, blocked } = await filterDeletedLeads(
+      notDuplicate.map((c) => ({
+        ...c,
+        videoId: c.video.videoId,
+        channelId: c.channel.channelId,
+        channelUrl: c.channel.channelUrl,
+        email: extractPublicEmail(`${c.channel.description}\n${c.video.description}`),
+      }))
+    );
+    const blockedIds = new Set(blocked.map((b) => b.video.videoId));
+    result.deletedBlocked = blocked.length;
+
+    // Suppression gate applies as soon as we know the email (pre-queue drop).
+    const fresh = notDeleted
+      .filter((c) => !blockedIds.has(c.video.videoId))
       .slice(0, cfg.maxLeads);
 
-    if (fresh.length > 0) {
-      for (let i = 0; i < fresh.length; i += 100) {
-        const chunk = fresh.slice(i, i + 100);
+    const discoveredEmails = await filterSuppressed(
+      fresh.map((c) => extractPublicEmail(`${c.channel.description}\n${c.video.description}`))
+    );
+    const importable = fresh.filter((c) => {
+      const email = extractPublicEmail(`${c.channel.description}\n${c.video.description}`);
+      return !email || !discoveredEmails.has(email);
+    });
+    result.suppressedSkipped = fresh.length - importable.length;
+
+    if (importable.length > 0) {
+      for (let i = 0; i < importable.length; i += 100) {
+        const chunk = importable.slice(i, i + 100);
         const inserted = await db
           .insert(leads)
           .values(
@@ -453,7 +487,9 @@ export async function runDiscovery(
 
     await logActivity(
       `Discovery complete — ${result.imported} new leads from ${result.videosScanned} videos · ` +
-        `${result.shortsRejected} Shorts rejected · ${result.duplicates} duplicates`,
+        `${result.shortsRejected} Shorts rejected · ${result.duplicates} duplicates` +
+        (result.deletedBlocked ? ` · ${result.deletedBlocked} previously deleted` : "") +
+        (result.suppressedSkipped ? ` · ${result.suppressedSkipped} suppressed` : ""),
       { level: result.imported > 0 ? "success" : "warn", stage: "discover" }
     );
     return result;

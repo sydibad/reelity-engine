@@ -12,8 +12,12 @@ import {
   TriangleAlert,
   ArrowUpRight,
   KeyRound,
+  MessageSquare,
+  TrendingUp,
+  AlertCircle,
+  ShieldAlert,
 } from "lucide-react";
-import { Panel, PanelHeader, StatusPill } from "@/components/ui";
+import { Panel, PanelHeader, StatusPill, cx } from "@/components/ui";
 import { RunControls } from "@/components/run-controls";
 import { ActivityFeed } from "@/components/activity-feed";
 import type { StatsPayload } from "@/lib/constants";
@@ -214,6 +218,158 @@ export default function DashboardPage() {
         <Stat label="Drafted" value={c.drafted ?? "—"} sub="waiting in Gmail" icon={<MailPlus className="h-4 w-4" />} />
         <Stat label="Sent" value={c.sent ?? "—"} sub={`${stats?.sentToday ?? 0} today`} icon={<Send className="h-4 w-4" />} accent />
       </div>
+
+      {/* Outcome health */}
+      {stats?.outcomes && (
+        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-4">
+          <div className="border border-line bg-panel p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
+                Reply rate
+              </span>
+              <MessageSquare className="h-4 w-4 text-[var(--color-accent)]" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="tnum font-display text-[30px] font-bold leading-none text-white">
+                {stats.outcomes.replyRate.toFixed(1)}%
+              </span>
+              <span className="font-mono text-[10px] text-zinc-600">
+                {stats.outcomes.replied}/{stats.outcomes.sent} sent
+              </span>
+            </div>
+          </div>
+          <div className="border border-line bg-panel p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
+                Bounce rate
+              </span>
+              <AlertCircle
+                className={cx(
+                  "h-4 w-4",
+                  stats.outcomes.bounceAlert ? "text-danger" : "text-zinc-600"
+                )}
+              />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span
+                className={cx(
+                  "tnum font-display text-[30px] font-bold leading-none",
+                  stats.outcomes.bounceAlert ? "text-danger" : "text-white"
+                )}
+              >
+                {stats.outcomes.bounceRate.toFixed(1)}%
+              </span>
+              <span className="font-mono text-[10px] text-zinc-600">
+                {stats.outcomes.bounced}/{stats.outcomes.sent} · alarm {stats.outcomes.bounceThreshold}%
+              </span>
+            </div>
+          </div>
+          <div className="border border-line bg-panel p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
+                Follow-ups due
+              </span>
+              <TrendingUp className="h-4 w-4 text-zinc-600" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="tnum font-display text-[30px] font-bold leading-none text-white">
+                {stats.followups?.due ?? 0}
+              </span>
+              <span className="font-mono text-[10px] text-zinc-600">
+                {stats.followups?.enabled
+                  ? `${stats.followups.eligible} eligible · ${stats.followups.delayDays}d delay`
+                  : "follow-ups off"}
+              </span>
+            </div>
+          </div>
+          <div className="border border-line bg-panel p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
+                Suppressed
+              </span>
+              <ShieldAlert className="h-4 w-4 text-zinc-600" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="tnum font-display text-[30px] font-bold leading-none text-white">
+                {stats.outcomes.unsubscribed}
+              </span>
+              <span className="font-mono text-[10px] text-zinc-600">
+                unsubscribed · bounces auto-suppress
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bounce banner — real rate (bounced/sent), 3% threshold */}
+      {stats?.outcomes?.bounceAlert && (
+        <div className="mt-4 flex items-center gap-3 border border-danger/40 bg-danger/10 px-5 py-3">
+          <AlertCircle className="h-5 w-5 shrink-0 text-danger" />
+          <div>
+            <div className="font-display text-sm font-semibold text-white">
+              Bounce rate above {stats.outcomes.bounceThreshold}%
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] text-zinc-400">
+              {stats.outcomes.bounced} of {stats.outcomes.sent} sends bounced (
+              {stats.outcomes.bounceRate.toFixed(1)}%). Bounced addresses are suppressed
+              automatically — check lead quality before the next batch.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* A/B quick view */}
+      {stats?.variants && stats.variants.length > 0 && (
+        <Panel className="mt-6">
+          <PanelHeader
+            title="A/B variant performance"
+            right={
+              <Link
+                href="/settings#ab-testing"
+                className="font-mono text-[10px] text-accent hover:text-white"
+              >
+                Configure variants →
+              </Link>
+            }
+          />
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
+            {stats.variants.map((v) => (
+              <div key={v.variant} className="border border-line bg-panel2 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-300">
+                    Variant {v.variant}
+                  </span>
+                  {v.sent < (stats.outcomes?.sampleMin ?? 100) && (
+                    <span className="font-mono text-[9px] text-warn">
+                      small sample ({v.sent}/{stats.outcomes?.sampleMin ?? 100})
+                    </span>
+                  )}
+                </div>
+                <div className="tnum mt-2 flex items-baseline gap-3 font-mono text-[11px]">
+                  <span className="text-zinc-300">{v.sent} sent</span>
+                  <span className="text-zinc-700">·</span>
+                  <span className="text-signal">{v.replied} replied</span>
+                  <span className="text-zinc-700">·</span>
+                  <span className="font-semibold text-white">{v.replyRate.toFixed(1)}%</span>
+                </div>
+                <div className="mt-2 h-[5px] bg-panel3">
+                  <div
+                    className="h-full"
+                    style={{
+                      width: `${Math.min(100, v.replyRate)}%`,
+                      background: "var(--color-accent)",
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+            <div className="md:col-span-2 border border-line bg-void px-3 py-2 font-mono text-[9px] leading-relaxed text-zinc-600">
+              A variant result is only meaningful after {stats.outcomes?.sampleMin ?? 100}+ sends per
+              variant. Assignment happens once, at generation time.
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {/* Pipeline */}
       <Panel className="mt-6">
