@@ -30,6 +30,7 @@ import {
   getSetting,
   SETTING_KEYS,
 } from "./settings";
+import { scheduleSheetSync } from "./sheet-sync";
 
 export interface StageResult {
   stage: string;
@@ -62,6 +63,7 @@ async function setLeadError(leadId: number, stage: string, message: string) {
     .update(leads)
     .set({ status: "failed", error: message, updatedAt: new Date() })
     .where(eq(leads.id, leadId));
+  scheduleSheetSync();
   await logActivity(message, { leadId, level: "error", stage });
 }
 
@@ -73,9 +75,10 @@ async function setLeadError(leadId: number, stage: string, message: string) {
  */
 async function stageWhere(stage: string): Promise<SQL | undefined> {
   if (stage === "research") {
-    const enrichOn = (await getSetting(SETTING_KEYS.sheetEnrichYoutube)) !== "false";
+    // v1.2 removed the "sheet reuse" mode (the sheet is no longer read), so
+    // research always deep-enriches: brand-new leads plus any lead that never
+    // got its 20-video metrics.
     const base = eq(leads.status, "new");
-    if (!enrichOn) return base;
     return or(base, and(eq(leads.status, "researched"), isNull(leads.longformCount)));
   }
   if (stage === "generate") return eq(leads.status, "researched");
@@ -692,6 +695,7 @@ export async function runSend(opts: {
             updatedAt: new Date(),
           })
           .where(eq(leads.id, lead.id));
+        scheduleSheetSync();
         await logActivity(`Skipped ${lead.email} — suppressed (bounce/unsubscribe)`, {
           leadId: lead.id,
           level: "warn",
@@ -801,6 +805,7 @@ export async function runSend(opts: {
           updatedAt: new Date(),
         })
         .where(eq(leads.id, lead.id));
+      scheduleSheetSync();
       await recordWarmupSend(senderEmail, dailyLimit);
       sentToday++;
       succeeded++;

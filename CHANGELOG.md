@@ -9,7 +9,118 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
-## [Unreleased] — 2026-11-12
+## [Unreleased] — 2026-11-12 (v1.3)
+
+### Fixed
+- **Pipeline scroll position.** Returning from a lead page always landed at the
+  top of the list. Two causes: the persist effect wrote `window.scrollY` on
+  unmount — by which time the browser had already reset it to 0 — and the
+  restore loop ran before the rows had rendered, so the page was not yet tall
+  enough to scroll to the saved offset. The saved offset is now captured into a
+  ref, writes are suppressed while a restore is pending, and the restore waits
+  for rows and keeps nudging until the target is reachable (capped at 40
+  attempts) rather than guessing with a fixed retry count.
+
+### Changed
+- **Dashboard headline metric.** The first stat card showed "Leads today" as the
+  big number with the total as a footnote, which inverted the emphasis. It now
+  reads **Total leads** (large) with "*N* added today" beneath — the same shape
+  as the Sent card.
+
+### Added
+- **Hunter lookup on the lead page.** There was no manual Hunter button
+  anywhere: `verifyLeadEmail()` existed but was only reachable from the
+  automatic pre-send path. Each lead now has a **Hunter** button beside its
+  email field that returns the verdict (deliverable / risky / undeliverable)
+  inline. It reuses `verifyLeadEmail()` so manual and automatic checks cannot
+  diverge — an undeliverable address is suppressed and pulled from the send
+  queue either way. When no key is configured the button explains where to add
+  one instead of failing silently. New route: `GET/POST /api/hunter/verify`.
+- **Tag colours.** Every tag gets a deterministic colour derived from its name,
+  so new tags are never grey. Settings → Custom tags adds a ten-swatch picker
+  per tag plus an "auto" reset, stored in `settings.TAG_COLORS` and applied to
+  the pipeline, the lead page and the settings list. Only validated `#rrggbb`
+  values are stored (anything else is dropped), so a tag colour can never carry
+  CSS injection.
+- **Bulk tagging from the pipeline.** Selecting leads now shows a tag box in the
+  sticky action bar: type or pick a tag and press **Add** / **Remove** to apply
+  it to the whole selection in one request. New route:
+  `POST /api/leads/tags`, which mirrors the per-lead PATCH rules (trimmed,
+  case-insensitive de-duplication, 12-tag cap) and is idempotent — re-adding a
+  tag that is already present reports 0 changed.
+
+### Verified
+Against PostgreSQL 18: colour set / persist / reject-invalid / reset all
+behave; bulk add preserved existing tags and updated 3 of 3 selected leads;
+bulk remove cleared them; a case-variant re-add was correctly a no-op; empty
+selections and missing tag names are rejected; the Hunter route reports
+`configured: false` with guidance when unkeyed and fails open when Hunter is
+unreachable. Scroll-restore assertions 9/9, colour logic 11/11.
+
+## [Unreleased] — 2026-11-12 (v1.2)
+
+The Google Sheets integration was **reversed**. It was a lead *source* (app read
+rows, created leads); it is now an *output* (app writes a live mirror of its
+database into the sheet). Postgres remains the only source of truth.
+
+### Changed
+- **Sheet direction: import → export.** Leads, activity and suppressions are
+  now pushed to three tabs (`Leads`, `Activity`, `Suppressions`). Tabs are
+  created automatically if missing.
+- **OAuth scope widened** from `spreadsheets.readonly` to `spreadsheets`. The
+  spreadsheet must be shared with the service-account email as **Editor**;
+  Viewer now fails. A 403 is reported as a plain-language explanation naming
+  both requirements rather than a bare HTTP status.
+- **`Leads` and `Suppressions` use full snapshots** (clear → write), so status
+  changes and deletions propagate. Append-only was rejected: it cannot express
+  either.
+- **`Activity` is append-only**, driven by a stored high-water mark, because it
+  is history rather than state.
+- **Sync fires after every lead change**, debounced 8s with a 60s ceiling, then
+  coalesced and serialized so concurrent triggers never interleave writes.
+- **30-minute reconciliation tick** as a safety net for writes lost to a restart
+  between debounce and flush.
+- Service-account tokens are cached for 55 minutes; a single sync previously
+  performed nine OAuth exchanges.
+
+### Removed
+- `src/lib/sheet-import.ts` and the whole import direction (header fuzzy
+  matching, row dedupe, sheet-based enrichment).
+- `/api/sheets` `preview` and `import` actions; the **Import new rows** and
+  **Test & preview** buttons on the Source page.
+- `SHEET_TAB` and `SHEET_ENRICH_YOUTUBE` settings, and the "reuse sheet
+  research" mode they controlled. Research always deep-enriches now.
+
+### Added
+- **Sync now** button, live last-sync status and inline error panel on the
+  Source page.
+- `SHEET_SYNC_ENABLED`, `SHEET_SYNC_LAST_AT`, `SHEET_SYNC_LAST_RESULT`,
+  `SHEET_SYNC_ACTIVITY_CURSOR` settings.
+- `GOOGLE_OAUTH_BASE_URL` / `GOOGLE_SHEETS_BASE_URL` overrides so the sync path
+  is testable against a local mock.
+
+### Fixed
+- Network failures reaching Google now read "Could not reach Google … check the
+  internet connection / proxy" instead of a bare `fetch failed`.
+
+### Preserved
+- `worker/src/index.ts` and `src/lib/tracking.ts` untouched. Because
+  `tracking.ts` is pinned, its open/click updates are bridged in the scheduler
+  by comparing the tracking cursor before and after ingestion.
+
+### Verified
+Against a live PostgreSQL 18 instance and a mock Google API:
+- Full sync wrote 2 leads / 4 activity rows / 1 suppression and auto-created the
+  two missing tabs.
+- Every row emitted exactly as many cells as its header (27 / 6 / 5) — no
+  column shifting.
+- Deleting a lead removed it from the sheet on the next debounced write.
+- 8 status changes over 8s produced **1** sheet write; the final cell matched
+  the DB value.
+- 403 correctly raised `SheetPermissionError` with Editor guidance.
+- Token exchanges for one sync dropped from 9 to 1 after caching.
+
+## [Unreleased] — 2026-11-12 (v1.1)
 
 This release closes the outcome-tracking, analytics, sending-hygiene and pipeline-UX gaps
 reported against v1.0. Nothing from the original program was removed.

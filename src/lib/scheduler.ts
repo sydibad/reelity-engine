@@ -1,5 +1,4 @@
 import { runGenerate, runResearch, runSend } from "./pipeline";
-import { importFromSheetAndLog } from "./sheet-import";
 import { logActivity } from "./activity";
 import { getDiscoveryConfig, runDiscovery } from "./discovery";
 import {
@@ -89,16 +88,19 @@ export async function runFullAutomation(
       stage: "automation",
     });
 
-    // 1 — Sheet sync (skipped gracefully if not configured or explicitly skipped)
+    // 1 — Sheet (app → sheet mirror). v1.2 removed the import direction: the
+    // automation run no longer ingests spreadsheet rows. It refreshes the
+    // mirror instead so the sheet is current after a pipeline run.
     if (!options.skipSheet) {
       try {
-        const imp = await importFromSheetAndLog(trigger);
-        summary.imported = imp.imported;
+        const { syncToSheet } = await import("./sheet-sync");
+        const res = await syncToSheet();
+        if (res.ok) summary.imported = 0;
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Sheet sync failed";
         await logActivity(`Sheet sync skipped: ${msg}`, {
           level: "warn",
-          stage: "sheet",
+          stage: "sheets",
         });
       }
     }
@@ -136,7 +138,7 @@ export async function runFullAutomation(
       Math.round((Date.parse(summary.finishedAt) - startedAt.getTime()) / 60000)
     );
     await logActivity(
-      `Automation run finished in ~${mins}m — ${summary.imported} sheet-imported, ` +
+      `Automation run finished in ~${mins}m — sheet mirrored, ` +
         `${summary.discovered} discovered, ${summary.researched} researched, ${summary.written} written` +
         (summary.failed ? `, ${summary.failed} failed` : "") +
         ". Ready for your review.",
@@ -226,9 +228,22 @@ const FOLLOWUP_EVERY_MS = 15 * 60_000;
 
 /** Called once a minute; fires the daily job when the clock hits the configured time. */
 async function tick() {
-  // Sync outcomes from Cloudflare
+  // Sync outcomes from Cloudflare.
+  //
+  // `src/lib/tracking.ts` is pinned by contract and therefore cannot call the
+  // sheet hook itself. It advances `TRACKING_SYNC_CURSOR` only when it actually
+  // ingested events, so comparing the cursor before/after tells us whether any
+  // open/click reached Postgres — and only then do we mirror the sheet.
+  const { getSetting: getSettingForCursor, SETTING_KEYS: KEYS_FOR_CURSOR } =
+    await import("./settings");
+  const cursorBefore = await getSettingForCursor(KEYS_FOR_CURSOR.trackingSyncCursor);
   const { syncTrackingEvents } = await import("./tracking");
   await syncTrackingEvents();
+  const cursorAfter = await getSettingForCursor(KEYS_FOR_CURSOR.trackingSyncCursor);
+  if (cursorAfter !== cursorBefore) {
+    const { scheduleSheetSync } = await import("./sheet-sync");
+    scheduleSheetSync();
+  }
 
   // Reply / bounce / unsubscribe detection through Gmail OAuth.
   if (Date.now() - (g.__reelityReplySyncAt ?? 0) >= REPLY_SYNC_EVERY_MS) {
@@ -259,6 +274,16 @@ async function tick() {
         { level: "warn", stage: "followup" }
       );
     }
+  }
+
+  // Sheet sync safety net. The event-driven hooks (scheduleSheetSync) fire on
+  // every lead change, but a fire-and-forget write can be lost if the process
+  // restarts mid-debounce — so reconcile on a slow cadence as well.
+  try {
+    const { sheetSyncTick } = await import("./sheet-sync");
+    await sheetSyncTick();
+  } catch {
+    /* never block the scheduler on the sheet mirror */
   }
 
   // Auto-send runs every tick regardless of the daily automation schedule.

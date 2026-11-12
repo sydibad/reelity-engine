@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -14,12 +15,14 @@ import {
   Save,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Tags,
   Trash2,
   X,
 } from "lucide-react";
 import { Btn, cx, Panel, PanelHeader, StatusPill, Toggle } from "@/components/ui";
+import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
 import { formatDuration, formatNumber, timeAgo } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
 
@@ -118,7 +121,15 @@ export default function LeadDetailPage() {
   const [suppressed, setSuppressed] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [tagVocab, setTagVocab] = useState<string[]>([]);
+  const [tagColors, setTagColors] = useState<TagColorMap>({});
   const [newTag, setNewTag] = useState("");
+  const [hunterBusy, setHunterBusy] = useState(false);
+  const [hunterResult, setHunterResult] = useState<{
+    ok: boolean;
+    verdict?: string;
+    message: string;
+  } | null>(null);
+  const [hunterConfigured, setHunterConfigured] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/leads/${params.id}`);
@@ -144,7 +155,41 @@ export default function LeadDetailPage() {
     const res = await fetch("/api/tags");
     const d = await res.json();
     setTagVocab(d.custom ?? []);
+    setTagColors(d.colors ?? {});
   }, []);
+
+  // Hunter lookup — the manual counterpart to the automatic pre-send check.
+  const runHunter = async () => {
+    setHunterBusy(true);
+    setHunterResult(null);
+    try {
+      const res = await fetch("/api/hunter/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadId: Number(params.id) }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (d.configured === false) {
+        setHunterConfigured(false);
+        setHunterResult({ ok: false, message: d.error ?? "Hunter is not configured." });
+        return;
+      }
+      setHunterConfigured(true);
+      if (d.error) {
+        setHunterResult({ ok: false, message: d.error });
+        return;
+      }
+      setHunterResult({
+        ok: d.verdict === "deliverable",
+        verdict: d.verdict,
+        message: d.message ?? `Verdict: ${d.verdict}`,
+      });
+      // The verification may have changed the lead (status/error), so reload.
+      await load();
+    } finally {
+      setHunterBusy(false);
+    }
+  };
 
   // Navigating back must land on the pipeline at the exact scroll offset.
   const goBack = () => {
@@ -315,7 +360,8 @@ export default function LeadDetailPage() {
               {tags.map((t) => (
                 <span
                   key={t}
-                  className="flex items-center gap-2 border border-line bg-panel2 px-2 py-0.5 font-mono text-[10px] text-zinc-200"
+                  style={tagChipStyle(t, tagColors)}
+                  className="flex items-center gap-2 border px-2 py-0.5 font-mono text-[10px]"
                 >
                   {t}
                   <button
@@ -378,7 +424,8 @@ export default function LeadDetailPage() {
                           setTags(next);
                           await patch({ tags: next });
                         }}
-                        className="cursor-pointer border border-line px-2 py-0.5 font-mono text-[10px] text-zinc-500 hover:border-line2 hover:text-white"
+                        style={tagChipStyle(t, tagColors)}
+                        className="cursor-pointer border px-2 py-0.5 font-mono text-[10px] opacity-70 transition-opacity hover:opacity-100"
                       >
                         + {t}
                       </button>
@@ -614,15 +661,52 @@ export default function LeadDetailPage() {
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   To {lead.emailSource && <span className="text-zinc-700">· {lead.emailSource}</span>}
                 </div>
-                <input
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={lead.status === "email_required" ? "CAPTCHA gate — paste it manually" : "prospect@email.com"}
-                  className={cx(
-                    "w-full border bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700",
-                    lead.status === "email_required" ? "border-warn/50" : "border-line"
-                  )}
-                />
+                <div className="flex gap-2">
+                  <input
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={lead.status === "email_required" ? "CAPTCHA gate — paste it manually" : "prospect@email.com"}
+                    className={cx(
+                      "flex-1 border bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700",
+                      lead.status === "email_required" ? "border-warn/50" : "border-line"
+                    )}
+                  />
+                  <Btn
+                    loading={hunterBusy}
+                    disabled={!email.trim() || hunterBusy}
+                    onClick={runHunter}
+                    title={
+                      hunterConfigured === false
+                        ? "Add a Hunter.io API key in Settings to use this"
+                        : "Verify this address with Hunter before sending"
+                    }
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> Hunter
+                  </Btn>
+                </div>
+                {hunterResult && (
+                  <div
+                    className={cx(
+                      "mt-2 border px-3 py-2 font-mono text-[10px] leading-relaxed",
+                      hunterResult.ok
+                        ? "border-signal/40 bg-signal/5 text-signal/90"
+                        : hunterResult.verdict === "undeliverable"
+                          ? "border-danger/40 bg-danger/5 text-danger/90"
+                          : "border-warn/40 bg-warn/5 text-warn/90"
+                    )}
+                  >
+                    {hunterResult.message}
+                  </div>
+                )}
+                {hunterConfigured === false && (
+                  <div className="mt-1.5 font-mono text-[9px] text-zinc-600">
+                    Hunter is not configured — add a key in{" "}
+                    <Link href="/settings#hunter" className="text-accent hover:underline">
+                      Settings → Email enrichment
+                    </Link>
+                    .
+                  </div>
+                )}
               </div>
               <div>
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">Subject</div>

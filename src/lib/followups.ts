@@ -23,6 +23,7 @@ import {
   recordWarmupSend,
 } from "./sending";
 import { isSuppressed } from "./suppression";
+import { scheduleSheetSync } from "./sheet-sync";
 import {
   DEFAULT_FOLLOWUP_DELAY_DAYS,
   DEFAULT_FOLLOWUP_MAX_COUNT,
@@ -224,6 +225,7 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
           updatedAt: new Date(),
         })
         .where(eq(leads.id, lead.id));
+      scheduleSheetSync();
       await recordWarmupSend(lead.senderEmail, limit);
       result.sent++;
       await logActivity(

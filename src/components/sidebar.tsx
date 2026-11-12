@@ -38,7 +38,7 @@ interface IntegrationState {
   gmail: boolean;
   gmailEmail: string | null;
   sheet: boolean;
-  sheetReuse: boolean;
+  sheetReuse?: boolean;
 }
 
 export function Sidebar() {
@@ -148,7 +148,7 @@ export function Sidebar() {
             <Dot ok={integ?.sheet} />
             <Table2 className="h-3 w-3 text-zinc-600" />
             <span className={integ?.sheet ? "text-zinc-400" : ""}>
-              Google Sheet{integ?.sheetReuse ? " · reuse" : ""}
+              Google Sheet{integ?.sheet ? " · syncing" : ""}
             </span>
           </div>
           <div className="flex items-center gap-2.5">

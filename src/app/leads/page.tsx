@@ -11,8 +11,10 @@ import {
   Trash2,
   X,
   Inbox,
+  Tag,
   Tags,
 } from "lucide-react";
+import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
@@ -119,6 +121,10 @@ export default function LeadsPage() {
   const [q, setQ] = useState("");
   const [tagFilter, setTagFilter] = useState<string>("");
   const [availableTags, setAvailableTags] = useState<Array<{ tag: string; count: number }>>([]);
+  const [tagColors, setTagColors] = useState<TagColorMap>({});
+  const [tagVocab, setTagVocab] = useState<string[]>([]);
+  /** Tag name typed into the bulk-tag box in the sticky bar. */
+  const [bulkTagInput, setBulkTagInput] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [totalCount, setTotalCount] = useState(0);
   const [limit, setLimit] = useState(300);
@@ -129,6 +135,8 @@ export default function LeadsPage() {
   const [loading, setLoading] = useState(true);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restored = useRef(false);
+  /** Scroll offset waiting to be re-applied once rows render. */
+  const pendingScroll = useRef<number | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -155,6 +163,8 @@ export default function LeadsPage() {
       setTotalCount(leadsData.total ?? leadsData.items?.length ?? 0);
       setStats(statsData);
       setAvailableTags(tagsData.used ?? []);
+      setTagColors(tagsData.colors ?? {});
+      setTagVocab(tagsData.custom ?? []);
     } finally {
       setLoading(false);
     }
@@ -185,33 +195,63 @@ export default function LeadsPage() {
     refresh(initialStatus, initialQuery, 300, initialTags);
 
     // Scroll restoration — put the user back exactly where they left off.
+    //
+    // The rows arrive asynchronously, so the first `scrollTo` runs before the
+    // page is tall enough to reach that offset. Retry until the document is
+    // tall enough AND the offset sticks, rather than a fixed-attempt guess.
     const y = Number(sessionStorage.getItem(SCROLL_KEY) ?? "0") || 0;
     if (y > 0) {
-      requestAnimationFrame(() => {
-        const tryScroll = (attempt: number) => {
-          window.scrollTo({ top: y, behavior: "auto" });
-          if (attempt < 8 && Math.abs(window.scrollY - y) > 4) {
-            setTimeout(() => tryScroll(attempt + 1), 60);
-          }
-        };
-        tryScroll(0);
-      });
+      pendingScroll.current = y;
     }
     restored.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist filters + scroll position continuously.
+  // Persist scroll position continuously.
+  //
+  // IMPORTANT: while a restore is still pending we must NOT record the current
+  // (still-at-top) position — doing so overwrote the saved offset with 0 before
+  // the retry loop could reach it, which is why returning from a lead page
+  // always landed at the top. The unmount cleanup deliberately does NOT write
+  // either: it fires before the browser restores, and the value it would store
+  // is the pre-navigation one anyway.
   useEffect(() => {
     const onScroll = () => {
+      if (pendingScroll.current !== null) return;
       sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Runs once the rows exist: keeps nudging until the offset is reachable.
+  useEffect(() => {
+    if (items.length === 0) return;
+    const target = pendingScroll.current;
+    if (target === null) return;
+
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const attempt = () => {
+      attempts++;
+      window.scrollTo({ top: target, behavior: "auto" });
+      const reached = Math.abs(window.scrollY - target) <= 4;
+      const tallEnough = document.documentElement.scrollHeight >= target + window.innerHeight - 8;
+      if (reached || attempts >= 40) {
+        // Restore finished (or gave up): resume recording the real position.
+        pendingScroll.current = null;
+        if (!reached) sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+        return;
+      }
+      if (!tallEnough || !reached) timer = setTimeout(attempt, 50);
+    };
+    attempt();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [items.length]);
 
   useEffect(() => {
     if (!restored.current) return;
@@ -278,6 +318,46 @@ export default function LeadsPage() {
     setSelected(new Set());
     showToast(
       `${ids.length} lead${ids.length === 1 ? "" : "s"} deleted — they are tombstoned and newer batches cannot re-import them`
+    );
+    refresh();
+  };
+
+  /**
+   * Applies a tag operation to every selected lead in ONE request, so tagging a
+   * selection does not mean opening each lead. Optimistically patches the rows
+   * then refreshes for the authoritative list.
+   */
+  const bulkTag = async (action: "add" | "remove", tag: string) => {
+    const name = tag.trim();
+    if (!name) return;
+    const ids = [...selected];
+    const res = await fetch("/api/leads/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadIds: ids, action, tag: name }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      showToast(data.error ?? "Could not update tags");
+      return;
+    }
+    setItems((prev) =>
+      prev.map((l) => {
+        if (!ids.includes(l.id)) return l;
+        const current = parseTags(l.tags);
+        const next =
+          action === "add"
+            ? current.some((t) => t.toLowerCase() === name.toLowerCase())
+              ? current
+              : [...current, name]
+            : current.filter((t) => t.toLowerCase() !== name.toLowerCase());
+        return { ...l, tags: next.length ? JSON.stringify(next) : null };
+      })
+    );
+    showToast(
+      `${action === "add" ? "Tagged" : "Untagged"} ${data.updated ?? ids.length} lead${
+        (data.updated ?? ids.length) === 1 ? "" : "s"
+      } with "${name}"`
     );
     refresh();
   };
@@ -448,6 +528,52 @@ export default function LeadsPage() {
           <Btn variant="danger" onClick={bulkDelete}>
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </Btn>
+
+          {/* Bulk tagging — applies to every selected lead in one request. */}
+          <div className="flex items-center gap-1.5 border-l border-line/70 pl-3">
+            <Tag className="h-3.5 w-3.5 text-zinc-500" />
+            <input
+              list="bulk-tag-options"
+              value={bulkTagInput}
+              onChange={(e) => setBulkTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && bulkTagInput.trim()) {
+                  bulkTag("add", bulkTagInput);
+                  setBulkTagInput("");
+                }
+              }}
+              placeholder="Tag selected…"
+              className="w-[130px] border border-line bg-void px-2 py-1 font-mono text-[10px] text-zinc-200 placeholder:text-zinc-700"
+            />
+            <datalist id="bulk-tag-options">
+              {[...new Set([...tagVocab, ...availableTags.map((t) => t.tag)])].map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+            <button
+              onClick={() => {
+                if (!bulkTagInput.trim()) return;
+                bulkTag("add", bulkTagInput);
+                setBulkTagInput("");
+              }}
+              disabled={!bulkTagInput.trim()}
+              className="cursor-pointer border border-signal/40 bg-signal/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-signal transition-colors hover:bg-signal/20 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Add
+            </button>
+            <button
+              onClick={() => {
+                if (!bulkTagInput.trim()) return;
+                bulkTag("remove", bulkTagInput);
+                setBulkTagInput("");
+              }}
+              disabled={!bulkTagInput.trim()}
+              className="cursor-pointer border border-line px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:border-danger/50 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Remove
+            </button>
+          </div>
+
           <button
             onClick={() => setSelected(new Set())}
             className="ml-auto cursor-pointer font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500 hover:text-white"
@@ -589,7 +715,8 @@ export default function LeadsPage() {
                             key={t}
                             onClick={() => applyTag(lead.id, t)}
                             title="Click to remove this tag"
-                            className="cursor-pointer border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300 hover:border-danger/50 hover:text-danger"
+                            style={tagChipStyle(t, tagColors)}
+                            className="cursor-pointer border px-1.5 py-0.5 font-mono text-[9px] transition-colors hover:border-danger hover:text-danger"
                           >
                             {t}
                           </button>

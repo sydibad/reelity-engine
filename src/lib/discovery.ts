@@ -15,6 +15,7 @@ import { filterSuppressed } from "./suppression";
 import { getSetting, setSetting, SETTING_KEYS } from "./settings";
 import { logActivity } from "./activity";
 import { ensureSchema } from "./schema-check";
+import { scheduleSheetSync } from "./sheet-sync";
 
 export interface DiscoveryConfig {
   queries: string[];
@@ -442,6 +443,8 @@ export async function runDiscovery(
             videoId: leads.videoId,
             channelName: leads.channelName,
           });
+
+        if (inserted.length > 0) scheduleSheetSync();
 
         const byVideo = new Map(chunk.map((c) => [c.video.videoId, c]));
         for (const row of inserted) {

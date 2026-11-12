@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { suppressions, leads, type Suppression } from "@/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { logActivity } from "./activity";
+import { scheduleSheetSync } from "./sheet-sync";
 
 export type SuppressionReason = "bounce_hard" | "bounce_soft" | "unsubscribe" | "manual";
 
@@ -63,6 +64,7 @@ export async function suppress(
       .insert(suppressions)
       .values({ email: addr, reason, leadId: opts.leadId ?? null, note: opts.note ?? null })
       .onConflictDoNothing({ target: suppressions.email });
+    scheduleSheetSync();
     return true;
   } catch (e) {
     console.error("suppress() failed", e);
@@ -74,6 +76,7 @@ export async function unsuppress(email: string): Promise<boolean> {
   const addr = normalizeEmail(email);
   if (!addr) return false;
   await db.delete(suppressions).where(eq(suppressions.email, addr));
+  scheduleSheetSync();
   return true;
 }
 

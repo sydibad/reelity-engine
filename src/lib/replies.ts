@@ -11,6 +11,7 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { logActivity } from "./activity";
 import { getSetting, SETTING_KEYS, setSetting } from "./settings";
 import { suppress } from "./suppression";
+import { scheduleSheetSync } from "./sheet-sync";
 import {
   extractBody,
   getMessage,
@@ -251,6 +252,9 @@ async function applyClassificationToLead(
   }
 
   await db.update(leads).set(patch).where(eq(leads.id, lead.id));
+  // A reply / bounce / unsubscribe is exactly the kind of change the sheet
+  // exists to show, so mirror it immediately.
+  scheduleSheetSync();
 }
 
 // ---------------------------------------------------------------------------

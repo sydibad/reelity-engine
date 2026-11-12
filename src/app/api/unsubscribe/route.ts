@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { describeError } from "@/lib/errors";
 import { suppress } from "@/lib/suppression";
 import { logActivity } from "@/lib/activity";
+import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ async function handle(token: string, channel: "link" | "reply") {
         updatedAt: new Date(),
       })
       .where(eq(leads.id, lead.id));
+    scheduleSheetSync();
   }
   await suppress(lead.email, "unsubscribe", {
     leadId: lead.id,

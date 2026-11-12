@@ -16,6 +16,7 @@ import { eq } from "drizzle-orm";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { logActivity } from "./activity";
 import { suppress } from "./suppression";
+import { scheduleSheetSync } from "./sheet-sync";
 
 export type Verdict = "deliverable" | "risky" | "undeliverable" | "unknown";
 
@@ -136,6 +137,7 @@ export async function verifyLeadEmail(leadId: number): Promise<VerifyLeadResult>
           updatedAt: new Date(),
         })
         .where(eq(leads.id, leadId));
+      scheduleSheetSync();
       await suppress(lead.email, "manual", {
         leadId,
         note: `Hunter undeliverable (score ${v.score})`,
@@ -156,6 +158,7 @@ export async function verifyLeadEmail(leadId: number): Promise<VerifyLeadResult>
           updatedAt: new Date(),
         })
         .where(eq(leads.id, leadId));
+      scheduleSheetSync();
       await logActivity(`Hunter flagged ${lead.email} as risky (score ${v.score})`, {
         leadId,
         level: "warn",

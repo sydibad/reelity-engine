@@ -97,9 +97,8 @@ export default function DashboardPage() {
   const drift = stats?.schemaDrift ?? [];
   const missingSetup: string[] = [];
   if (stats?.integrations && drift.length === 0) {
-    // YouTube is optional when the connected Sheet already supplies research.
-    if (!stats.integrations.youtube && !stats.integrations.sheetReuse)
-      missingSetup.push("YouTube API key or Sheet reuse mode");
+    // v1.2: the sheet is no longer a research source, so YouTube is required.
+    if (!stats.integrations.youtube) missingSetup.push("YouTube API key");
     if (!stats.integrations.gemini) missingSetup.push("Gemini API key");
     if (!stats.integrations.gmail) missingSetup.push("Gmail connection");
   }
@@ -211,7 +210,14 @@ export default function DashboardPage() {
 
       {/* Stats */}
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Leads today" value={stats?.createdToday ?? "—"} sub={`${stats?.total ?? 0} total in system`} icon={<ArrowDownToLine className="h-4 w-4" />} />
+        {/* Total is the headline figure; today's intake is the sub-line, the
+            same shape the Sent card uses (big total, "N today" beneath). */}
+        <Stat
+          label="Total leads"
+          value={stats?.total ?? "—"}
+          sub={`${stats?.createdToday ?? 0} added today`}
+          icon={<ArrowDownToLine className="h-4 w-4" />}
+        />
         <Stat label="Researched" value={c.researched ?? "—"} sub="awaiting AI analysis" icon={<SearchCheck className="h-4 w-4" />} />
         <Stat label="Emails written" value={written || "—"} sub="qualified by the selected AI engine" icon={<PenLine className="h-4 w-4" />} />
         <Stat label="Missing email" value={c.email_required ?? "—"} sub="manual lookup queue" icon={<MailWarning className="h-4 w-4" />} accent={(c.email_required ?? 0) > 0} />

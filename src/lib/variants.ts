@@ -19,6 +19,7 @@ import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { getSetting, SETTING_KEYS, setSetting } from "./settings";
+import { scheduleSheetSync } from "./sheet-sync";
 
 export interface VariantDefinition {
   id: string; // "A" | "B" (kept generic for future C/D)
@@ -145,6 +146,7 @@ export async function assignVariantForLead(lead: Pick<Lead, "id" | "variantId">)
     .where(and(eq(leads.id, lead.id), isNull(leads.variantId)))
     .returning({ variantId: leads.variantId });
 
+  if (updated[0]?.variantId) scheduleSheetSync();
   return updated[0]?.variantId ?? null;
 }
 

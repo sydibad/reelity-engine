@@ -20,6 +20,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
+import { TAG_PALETTE, resolveTagColor, type TagColorMap } from "@/lib/tag-colors";
 import { Btn, cx, Panel, PanelHeader, Toggle } from "@/components/ui";
 
 interface VariantDefinition {
@@ -149,6 +150,7 @@ export default function SettingsPage() {
 
   // Tags
   const [customTags, setCustomTags] = useState<string[]>([]);
+  const [tagColors, setTagColors] = useState<TagColorMap>({});
   const [usedTags, setUsedTags] = useState<TagSummary[]>([]);
   const [newTag, setNewTag] = useState("");
 
@@ -210,6 +212,7 @@ export default function SettingsPage() {
     ]);
     setSuppressions(sup.items ?? []);
     setCustomTags(tags.custom ?? []);
+    setTagColors(tags.colors ?? {});
     setUsedTags(tags.used ?? []);
     if (fu && !fu.error) setFollowups(fu);
     if (replies && !replies.error) setReplySync(replies.stats ?? null);
@@ -359,8 +362,20 @@ export default function SettingsPage() {
     if (!d.error) {
       setCustomTags(d.custom ?? []);
       setUsedTags(d.used ?? []);
+      if (d.colors) setTagColors(d.colors);
       setNewTag("");
     }
+  };
+
+  /** Sets (or clears, when color is null) a tag's colour. */
+  const setColor = async (tag: string, color: string | null) => {
+    const res = await fetch("/api/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "color", tag, color }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (d.colors) setTagColors(d.colors);
   };
 
   const removeTag = async (tag: string) => {
@@ -530,7 +545,7 @@ export default function SettingsPage() {
               <span>
                 console.cloud.google.com → create project → enable{" "}
                 <span className="text-zinc-300">YouTube Data API v3</span> → Credentials → Create API
-                key. Optional when Sheet reuse mode is active.
+                key. Required for lead discovery and the last-20-videos research.
               </span>
             </div>
             {field("API key", K.yt, { secret: true, masked: data?.secrets[K.yt] })}
@@ -1028,7 +1043,7 @@ export default function SettingsPage() {
               <span>
                 Hunter verifies addresses <span className="text-zinc-300">before</span> they enter the
                 send queue. Undeliverable addresses are suppressed, risky ones are held for review.
-                Sheet imports are pre-checked too. Free tier: 25 lookups/month.
+                Discovery and imported leads are pre-checked too. Free tier: 25 lookups/month.
               </span>
             </div>
             {field("Hunter.io API key", K.hunterKey, {
@@ -1125,20 +1140,52 @@ export default function SettingsPage() {
               )}
               {customTags.map((t) => {
                 const used = usedTags.find((u) => u.tag.toLowerCase() === t.toLowerCase());
+                const color = resolveTagColor(t, tagColors);
                 return (
-                  <span
+                  <div
                     key={t}
-                    className="flex items-center gap-2 border border-line bg-panel2 px-2.5 py-1 font-mono text-[10px] text-zinc-300"
+                    className="border border-line bg-panel2 px-2.5 py-1.5 font-mono text-[10px]"
+                    style={{
+                      borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
+                      backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`,
+                    }}
                   >
-                    {t}
-                    {used ? <span className="text-zinc-600">{used.count}</span> : null}
-                    <button
-                      onClick={() => removeTag(t)}
-                      className="cursor-pointer text-zinc-600 hover:text-danger"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </span>
+                    <div className="flex items-center gap-2">
+                      <span style={{ color }}>{t}</span>
+                      {used ? <span className="text-zinc-600">{used.count}</span> : null}
+                      <button
+                        onClick={() => removeTag(t)}
+                        title="Delete tag from the vocabulary"
+                        className="cursor-pointer text-zinc-600 hover:text-danger"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                    {/* Colour swatches — an override wins; "auto" restores the hash colour. */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      {TAG_PALETTE.map((p) => (
+                        <button
+                          key={p.name}
+                          title={p.name}
+                          aria-label={`Set ${t} to ${p.name}`}
+                          onClick={() => setColor(t, p.hex)}
+                          className="h-3 w-3 cursor-pointer rounded-full border transition-transform hover:scale-125"
+                          style={{
+                            backgroundColor: p.hex,
+                            borderColor:
+                              tagColors[t]?.toLowerCase() === p.hex ? "#fff" : "transparent",
+                          }}
+                        />
+                      ))}
+                      <button
+                        onClick={() => setColor(t, null)}
+                        title="Reset to the automatic colour"
+                        className="cursor-pointer px-1 text-[9px] uppercase tracking-[0.1em] text-zinc-600 hover:text-zinc-300"
+                      >
+                        auto
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
