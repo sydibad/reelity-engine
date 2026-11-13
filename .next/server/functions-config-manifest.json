@@ -10,9 +10,12 @@
     "/api/followups": {
       "maxDuration": 120
     },
+<<<<<<< HEAD
     "/api/hunter/find": {
       "maxDuration": 30
     },
+=======
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
     "/api/pipeline": {
       "maxDuration": 300
     },

@@ -7,9 +7,15 @@ globalThis.__BUILD_MANIFEST = {
     "static/chunks/0cz1d0mv5g_q7.js"
   ],
   "lowPriorityFiles": [
+<<<<<<< HEAD
     "static/4ZCUbPXphUK-e-Fkhy65d/_buildManifest.js",
     "static/4ZCUbPXphUK-e-Fkhy65d/_ssgManifest.js",
     "static/4ZCUbPXphUK-e-Fkhy65d/_clientMiddlewareManifest.js"
+=======
+    "static/QVdRondl8zGkYA-ZALi9R/_buildManifest.js",
+    "static/QVdRondl8zGkYA-ZALi9R/_ssgManifest.js",
+    "static/QVdRondl8zGkYA-ZALi9R/_clientMiddlewareManifest.js"
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
   ],
   "rootMainFiles": [
     "static/chunks/310vm2bl3xxpt.js",

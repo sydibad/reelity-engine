@@ -90,7 +90,11 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
+<<<<<<< HEAD
       "htmlSize": 19941,
+=======
+      "htmlSize": 20113,
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -174,7 +178,11 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
+<<<<<<< HEAD
       "htmlSize": 23049,
+=======
+      "htmlSize": 23221,
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -202,7 +210,11 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
+<<<<<<< HEAD
       "htmlSize": 53379,
+=======
+      "htmlSize": 52889,
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -230,7 +242,11 @@
       "routeType": "page",
       "response": "complete",
       "compute": "static",
+<<<<<<< HEAD
       "htmlSize": 32912,
+=======
+      "htmlSize": 33967,
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       "experimentalBypassFor": [
         {
           "type": "header",

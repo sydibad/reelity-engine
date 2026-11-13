@@ -1,10 +1,43 @@
 [
   {
     "route": "/settings",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 523917,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
       ".next/static/chunks/2587-z1ipehyf.js",
+=======
+    "firstLoadUncompressedJsBytes": 521370,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+      ".next/static/chunks/1m35q87hwdhc_.js",
+      ".next/static/chunks/310vm2bl3xxpt.js",
+      ".next/static/chunks/1d-3ziz_810o8.js",
+      ".next/static/chunks/23e6jep2anmtk.js",
+      ".next/static/chunks/0gy1dczh8t-w0.js",
+      ".next/static/chunks/turbopack-077hmtqrhcoji.js"
+    ]
+  },
+  {
+    "route": "/",
+    "firstLoadUncompressedJsBytes": 510702,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+      ".next/static/chunks/144r-8fhrmmeb.js",
+      ".next/static/chunks/310vm2bl3xxpt.js",
+      ".next/static/chunks/1d-3ziz_810o8.js",
+      ".next/static/chunks/23e6jep2anmtk.js",
+      ".next/static/chunks/0gy1dczh8t-w0.js",
+      ".next/static/chunks/turbopack-077hmtqrhcoji.js"
+    ]
+  },
+  {
+    "route": "/source",
+    "firstLoadUncompressedJsBytes": 509584,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+      ".next/static/chunks/0rpij4jnk-amu.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
       ".next/static/chunks/23e6jep2anmtk.js",
@@ -14,10 +47,17 @@
   },
   {
     "route": "/leads/[id]",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 511628,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
       ".next/static/chunks/1qxpr1e7o-cbq.js",
+=======
+    "firstLoadUncompressedJsBytes": 508478,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+      ".next/static/chunks/0c20qbuwhnqdw.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
       ".next/static/chunks/23e6jep2anmtk.js",
@@ -27,6 +67,7 @@
   },
   {
     "route": "/leads",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 511594,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
@@ -57,6 +98,12 @@
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
       ".next/static/chunks/083p4st049a0z.js",
+=======
+    "firstLoadUncompressedJsBytes": 508366,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+      ".next/static/chunks/1w-9223jh23m5.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
       ".next/static/chunks/23e6jep2anmtk.js",
@@ -66,9 +113,15 @@
   },
   {
     "route": "/analytics",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 507327,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
+=======
+    "firstLoadUncompressedJsBytes": 507330,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/0mzch1i8wuu6_.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
@@ -79,9 +132,15 @@
   },
   {
     "route": "/discover",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 503406,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
+=======
+    "firstLoadUncompressedJsBytes": 503409,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/2xizl6d0p6hcb.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
@@ -92,9 +151,15 @@
   },
   {
     "route": "/customize",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 490318,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
+=======
+    "firstLoadUncompressedJsBytes": 490321,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/01rvw7tn3at88.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
@@ -105,9 +170,15 @@
   },
   {
     "route": "/u/[token]",
+<<<<<<< HEAD
     "firstLoadUncompressedJsBytes": 482843,
     "firstLoadChunkPaths": [
       ".next/static/chunks/0p09g83dow281.js",
+=======
+    "firstLoadUncompressedJsBytes": 482846,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/0owgau_3jx3ax.js",
+>>>>>>> d54e36a (Merge pull request [#3](https://github.com/sydibad/reelity-engine/issues/3) from sydibad/arena/83df2a40-reelity-engine)
       ".next/static/chunks/1ta5mag5c0_fx.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1d-3ziz_810o8.js",
