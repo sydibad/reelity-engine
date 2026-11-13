@@ -1,3 +1,0 @@
-module.exports=[23862,a=>a.a(async(e,t)=>{try{var l=await a.y("pg-587764f78a6c7a9c");a.n(l),t()}catch(a){t(a)}},!0),5392,a=>a.a(async(e,t)=>{try{var l=a.i(33680),c=a.i(30298),n=e([l]);async function i(a,e={}){try{await l.f.insert(c.p).values({message:a,leadId:e.leadId??null,level:e.level??"info",stage:e.stage??null})}catch(a){console.error("activity log failed",a)}}[l]=n.then?(await n)():n,a.s(["f",0,i]),t()}catch(a){t(a)}},!1)];
-
-//# sourceMappingURL=%5Broot-of-the-server%5D__20xhi92gurar6._.js.map
