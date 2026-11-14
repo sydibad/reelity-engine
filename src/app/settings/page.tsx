@@ -92,7 +92,7 @@ function SecretInput({
       onChange={(e) => onChange(e.target.value)}
       placeholder={masked ? `${masked} (saved — type to replace)` : placeholder ?? "paste here"}
       autoComplete="off"
-      className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+      className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
     />
   );
 }
@@ -451,7 +451,7 @@ export default function SettingsPage() {
         <input
           value={form[key] ?? ""}
           onChange={(e) => set(key, e.target.value)}
-          className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+          className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
         />
       )}
       {opts.hint && <div className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">{opts.hint}</div>}
@@ -464,7 +464,7 @@ export default function SettingsPage() {
     key: string,
     onChange?: (v: boolean) => void
   ) => (
-    <div className="flex items-center justify-between border border-line bg-panel2 px-3 py-2.5">
+    <div className="flex items-center justify-between glass-2 px-3 py-2.5">
       <div>
         <div className="text-[12px] font-medium text-zinc-200">{label}</div>
         <div className="mt-0.5 font-mono text-[9px] text-zinc-600">{sub}</div>
@@ -480,8 +480,8 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="px-6 py-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / CONNECTIONS
@@ -504,7 +504,7 @@ export default function SettingsPage() {
       </div>
 
       {flash && (
-        <div className="animate-fade-up mt-4 border border-line2 bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200">
+        <div className="animate-fade-up mt-4 border border-white/[0.12] bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200">
           {flash}
         </div>
       )}
@@ -540,7 +540,7 @@ export default function SettingsPage() {
             }
           />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <Clapperboard className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
               <span>
                 console.cloud.google.com → create project → enable{" "}
@@ -585,10 +585,10 @@ export default function SettingsPage() {
                   key={id}
                   onClick={() => set("LLM_PROVIDER", id)}
                   className={cx(
-                    "cursor-pointer border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em]",
+                    "cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em]",
                     (form.LLM_PROVIDER ?? "gemini") === id
-                      ? "border-line2 bg-panel2 text-white"
-                      : "border-line text-zinc-500 hover:text-zinc-300"
+                      ? "border-accent/35 bg-accent/12 text-white"
+                      : "border-white/[0.08] text-zinc-500 hover:text-zinc-300"
                   )}
                 >
                   {label}
@@ -644,14 +644,14 @@ export default function SettingsPage() {
             }
           />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
               <span>
                 Google Cloud → APIs &amp; Services → enable <span className="text-zinc-300">Gmail API</span>{" "}
                 → Credentials → Create OAuth client ID (Web application). Add this exact redirect URI:
               </span>
             </div>
-            <div className="mt-2 select-all border border-line bg-void px-3 py-2 font-mono text-[11px] text-accent">
+            <div className="mt-2 select-all border border-white/[0.09] bg-void px-3 py-2 font-mono text-[11px] text-accent">
               {redirectUri || "…"}
             </div>
             {field("OAuth client ID", K.gmailId, { secret: true, masked: data?.secrets[K.gmailId] })}
@@ -710,7 +710,7 @@ export default function SettingsPage() {
                   max={240}
                   value={form[K.autoSendInterval] ?? "5"}
                   onChange={(e) => set(K.autoSendInterval, e.target.value)}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
                 <div className="mt-1 font-mono text-[9px] text-zinc-700">enforced before every send</div>
               </div>
@@ -724,7 +724,7 @@ export default function SettingsPage() {
                   max={23}
                   value={form[K.autoSendStart] ?? "9"}
                   onChange={(e) => set(K.autoSendStart, e.target.value)}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
               <div>
@@ -737,7 +737,7 @@ export default function SettingsPage() {
                   max={24}
                   value={form[K.autoSendEnd] ?? "17"}
                   onChange={(e) => set(K.autoSendEnd, e.target.value)}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
             </div>
@@ -764,7 +764,7 @@ export default function SettingsPage() {
             right={<Users className="h-3.5 w-3.5 text-zinc-600" />}
           />
           <div className="p-4">
-            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               One sender per line, either{" "}
               <span className="text-zinc-300">Alex &lt;alex@reelity.io&gt;</span> or a bare address.
               Prefix a line with <span className="text-zinc-300">-</span> to keep it in the pool but
@@ -780,7 +780,7 @@ export default function SettingsPage() {
                 onChange={(e) => set(K.senderPool, e.target.value)}
                 rows={4}
                 placeholder={"Alex <alex@reelity.io>\nSam <sam@reelity.io>"}
-                className="w-full resize-y border border-line bg-void px-3 py-2 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                className="w-full resize-y border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
               />
             </div>
             <div className="mt-3">
@@ -800,7 +800,7 @@ export default function SettingsPage() {
             right={<MailCheck className="h-3.5 w-3.5 text-zinc-600" />}
           />
           <div className="p-4">
-            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               Polls Gmail through the existing OAuth every ~2 minutes with an incremental cursor
               (safe to run twice). Messages are matched by thread id, then In-Reply-To/References,
               then sender address, and classified as genuine reply, auto-reply, out-of-office, hard
@@ -850,7 +850,7 @@ export default function SettingsPage() {
             }
           />
           <div className="p-4">
-            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               Define two treatments. Each new lead is assigned 50/50 (whichever variant has fewer
               leads gets the next one) at generation time, and the assignment is{" "}
               <span className="text-zinc-300">never changed afterwards</span>. The variant&apos;s
@@ -862,7 +862,7 @@ export default function SettingsPage() {
               {Object.values(variants)
                 .sort((a, b) => a.id.localeCompare(b.id))
                 .map((v) => (
-                  <div key={v.id} className="border border-line bg-void p-3">
+                  <div key={v.id} className="border border-white/[0.09] bg-void p-3">
                     <div className="flex items-center justify-between">
                       <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                         Variant {v.id}
@@ -884,7 +884,7 @@ export default function SettingsPage() {
                           onChange={(e) =>
                             setVariants((prev) => ({ ...prev, [v.id]: { ...prev[v.id], name: e.target.value } }))
                           }
-                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
+                          className="w-full glass px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
                         />
                       </div>
                       <div>
@@ -900,7 +900,7 @@ export default function SettingsPage() {
                             }))
                           }
                           rows={3}
-                          className="w-full resize-y border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-zinc-200"
+                          className="w-full resize-y glass px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-zinc-200"
                         />
                       </div>
                       <div>
@@ -915,7 +915,7 @@ export default function SettingsPage() {
                               [v.id]: { ...prev[v.id], subjectInstruction: e.target.value },
                             }))
                           }
-                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
+                          className="w-full glass px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
                         />
                       </div>
                       <div>
@@ -931,7 +931,7 @@ export default function SettingsPage() {
                             }))
                           }
                           placeholder="e.g. Quick question — "
-                          className="w-full border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
+                          className="w-full glass px-2.5 py-1.5 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
                         />
                       </div>
                     </div>
@@ -957,7 +957,7 @@ export default function SettingsPage() {
         <Panel>
           <PanelHeader title="08 · Follow-ups" />
           <div className="p-4">
-            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               Implemented — not a placeholder. A sent lead that has not replied is followed up in the
               same Gmail thread after the delay, up to the max count. Replies, bounces,
               unsubscribes and suppressions stop the sequence automatically.
@@ -973,7 +973,7 @@ export default function SettingsPage() {
                   max={60}
                   value={form[K.followupDelay] ?? "4"}
                   onChange={(e) => set(K.followupDelay, e.target.value)}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
               <div>
@@ -986,7 +986,7 @@ export default function SettingsPage() {
                   max={6}
                   value={form[K.followupMax] ?? "2"}
                   onChange={(e) => set(K.followupMax, e.target.value)}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
             </div>
@@ -1007,7 +1007,7 @@ export default function SettingsPage() {
         <Panel>
           <PanelHeader title="09 · Outcome tracking (Cloudflare)" />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 Deploy the Cloudflare Worker from the <span className="text-zinc-300">worker/</span>{" "}
                 directory. Events are synced into your local database every minute.
@@ -1047,7 +1047,7 @@ export default function SettingsPage() {
                 press it. That keeps your Hunter credits for your own manual work.
               </span>
             </div>
-            <div className="mt-3 flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="mt-3 flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 <span className="text-zinc-300">Find email</span> derives the channel&apos;s company
                 domain (from its description or links) and runs a single Hunter{" "}
@@ -1083,13 +1083,13 @@ export default function SettingsPage() {
                 onChange={(e) => setNewSuppression(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addSuppression()}
                 placeholder="email@domain.com"
-                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+                className="flex-1 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
               />
               <Btn onClick={addSuppression} disabled={!newSuppression.trim()}>
                 <Plus className="h-3.5 w-3.5" /> Add
               </Btn>
             </div>
-            <div className="mt-3 max-h-64 overflow-y-auto border border-line">
+            <div className="mt-3 max-h-64 overflow-y-auto rounded-xl border border-white/[0.08]">
               {suppressions.length === 0 && (
                 <div className="px-3 py-4 text-center font-mono text-[10px] text-zinc-600">
                   No suppressed addresses yet. Hard bounces and unsubscribe requests appear here
@@ -1099,7 +1099,7 @@ export default function SettingsPage() {
               {suppressions.map((s) => (
                 <div
                   key={s.email}
-                  className="flex items-center justify-between border-b border-line/60 px-3 py-2 last:border-0"
+                  className="flex items-center justify-between border-b border-white/[0.055] px-3 py-2 last:border-0"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-mono text-[11px] text-zinc-200">{s.email}</div>
@@ -1125,7 +1125,7 @@ export default function SettingsPage() {
         <Panel>
           <PanelHeader title="12 · Custom tags" right={<Tags className="h-3.5 w-3.5 text-zinc-600" />} />
           <div className="p-4">
-            <div className="border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               Create a shared tag vocabulary for leads — e.g.{" "}
               <span className="text-zinc-300">“Email not found”</span>,{" "}
               <span className="text-zinc-300">“Price sent”</span>,{" "}
@@ -1138,7 +1138,7 @@ export default function SettingsPage() {
                 onChange={(e) => setNewTag(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addTag()}
                 placeholder="New tag name"
-                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+                className="flex-1 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
               />
               <Btn onClick={addTag} disabled={!newTag.trim()}>
                 <Plus className="h-3.5 w-3.5" /> Add tag
@@ -1154,7 +1154,7 @@ export default function SettingsPage() {
                 return (
                   <div
                     key={t}
-                    className="border border-line bg-panel2 px-2.5 py-1.5 font-mono text-[10px]"
+                    className="glass-2 px-2.5 py-1.5 font-mono text-[10px]"
                     style={{
                       borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
                       backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`,
@@ -1226,7 +1226,7 @@ export default function SettingsPage() {
             value={form[K.prompt] ?? ""}
             onChange={(e) => set(K.prompt, e.target.value)}
             rows={16}
-            className="w-full resize-y border border-line bg-void px-3 py-2.5 font-mono text-[11px] leading-relaxed text-zinc-200"
+            className="w-full resize-y border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[11px] leading-relaxed text-zinc-200"
           />
           <div className="mt-3 flex justify-end">
             <Btn variant="accent" loading={saving} onClick={save}>

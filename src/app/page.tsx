@@ -36,12 +36,20 @@ function Stat({
   accent?: boolean;
 }) {
   return (
-    <div className="animate-fade-up border border-line bg-panel p-4">
+    <div className="glass glass-sheen glass-hover group p-4">
       <div className="flex items-center justify-between">
         <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
           {label}
         </span>
-        <span className={accent ? "text-accent" : "text-zinc-700"}>{icon}</span>
+        <span
+          className={
+            accent
+              ? "text-accent"
+              : "text-zinc-600 transition-colors group-hover:text-zinc-400"
+          }
+        >
+          {icon}
+        </span>
       </div>
       <div
         className={`tnum mt-3 font-display text-[32px] font-bold leading-none ${
@@ -110,9 +118,9 @@ export default function DashboardPage() {
   });
 
   return (
-    <div className="px-6 py-6 lg:px-8">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / OUTBOUND ENGINE
@@ -135,14 +143,14 @@ export default function DashboardPage() {
           ) : sched?.enabled ? (
             <Link
               href="/source"
-              className="flex items-center gap-2 border border-line2 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-400 hover:text-white"
+              className="flex items-center gap-2 border border-white/[0.12] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-400 hover:text-white"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Daily {sched.time}
               {sched.ranToday && <span className="text-zinc-600">· done</span>}
             </Link>
           ) : null}
           {stats?.integrations && (
-            <span className="border border-line2 bg-panel px-3 py-1.5 font-mono text-[11px] text-zinc-300">
+            <span className="border border-white/[0.12] bg-panel px-3 py-1.5 font-mono text-[11px] text-zinc-300">
               <span className="tnum text-accent">{stats.sentToday}</span>
               <span className="text-zinc-600"> / {stats.integrations.sendDailyLimit} sent today</span>
             </span>
@@ -228,7 +236,7 @@ export default function DashboardPage() {
       {/* Outcome health */}
       {stats?.outcomes && (
         <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-4">
-          <div className="border border-line bg-panel p-4">
+          <div className="glass p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
                 Reply rate
@@ -244,7 +252,7 @@ export default function DashboardPage() {
               </span>
             </div>
           </div>
-          <div className="border border-line bg-panel p-4">
+          <div className="glass p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
                 Bounce rate
@@ -270,7 +278,7 @@ export default function DashboardPage() {
               </span>
             </div>
           </div>
-          <div className="border border-line bg-panel p-4">
+          <div className="glass p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
                 Follow-ups due
@@ -288,7 +296,7 @@ export default function DashboardPage() {
               </span>
             </div>
           </div>
-          <div className="border border-line bg-panel p-4">
+          <div className="glass p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">
                 Suppressed
@@ -340,7 +348,7 @@ export default function DashboardPage() {
           />
           <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
             {stats.variants.map((v) => (
-              <div key={v.variant} className="border border-line bg-panel2 p-3">
+              <div key={v.variant} className="glass-2 p-3">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-300">
                     Variant {v.variant}
@@ -358,9 +366,9 @@ export default function DashboardPage() {
                   <span className="text-zinc-700">·</span>
                   <span className="font-semibold text-white">{v.replyRate.toFixed(1)}%</span>
                 </div>
-                <div className="mt-2 h-[5px] bg-panel3">
+                <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-white/[0.07]">
                   <div
-                    className="h-full"
+                    className="h-full rounded-full"
                     style={{
                       width: `${Math.min(100, v.replyRate)}%`,
                       background: "var(--color-accent)",
@@ -369,7 +377,7 @@ export default function DashboardPage() {
                 </div>
               </div>
             ))}
-            <div className="md:col-span-2 border border-line bg-void px-3 py-2 font-mono text-[9px] leading-relaxed text-zinc-600">
+            <div className="md:col-span-2 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[9px] leading-relaxed text-zinc-600">
               A variant result is only meaningful after {stats.outcomes?.sampleMin ?? 100}+ sends per
               variant. Assignment happens once, at generation time.
             </div>
@@ -437,7 +445,7 @@ export default function DashboardPage() {
                     <Link
                       key={f.id}
                       href={`/leads/${f.id}`}
-                      className="block border border-line bg-panel2 px-3 py-2 transition-colors hover:border-line2"
+                      className="block glass-2 px-3 py-2 transition-colors hover:border-white/[0.2]"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[12px] text-zinc-300">
@@ -452,13 +460,13 @@ export default function DashboardPage() {
                   ))}
                 </div>
               ) : (
-                <div className="border border-line bg-panel2 px-3 py-3 font-mono text-[10px] text-zinc-600">
+                <div className="glass-2 px-3 py-3 font-mono text-[10px] text-zinc-600">
                   Zero failures. Clean run.
                 </div>
               )}
             </div>
 
-            <div className="mt-5 border-t border-line pt-4 font-mono text-[10px] leading-relaxed text-zinc-600">
+            <div className="mt-5 border-t border-white/[0.07] pt-4 font-mono text-[10px] leading-relaxed text-zinc-600">
               <div className="text-zinc-500">OPERATING RULES</div>
               <ul className="mt-2 space-y-1.5">
                 <li>— Review copy before approving. You are the quality gate.</li>

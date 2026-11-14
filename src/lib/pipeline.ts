@@ -548,7 +548,14 @@ export async function runGenerate(opts: {
     if (useBatching) {
       try {
         await waitForGeminiSlot(gapMs);
-        analyses = await analyzeMany(llm, prepared.map((p) => p.prompt));
+        // leadNames enables the batch contiguity/contamination checks: without
+        // it a shuffled or cross-written batch could put one lead's email on
+        // another lead, which is what users were seeing.
+        analyses = await analyzeMany(
+          llm,
+          prepared.map((p) => p.prompt),
+          prepared.map((p) => p.lead.channelName ?? "")
+        );
       } catch (e) {
         await logActivity(
           `Batch request failed (${e instanceof Error ? e.message : "error"}) — falling back to per-lead requests for ${prepared.length} lead(s)`,

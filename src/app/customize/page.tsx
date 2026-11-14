@@ -45,7 +45,7 @@ function Radio<T extends string>({
             "cursor-pointer border px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors",
             value === o.id
               ? "border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-              : "border-line text-zinc-500 hover:text-zinc-300"
+              : "border-white/[0.08] text-zinc-500 hover:text-zinc-300"
           )}
           style={{ borderRadius: "var(--radius)" }}
           title={o.hint}
@@ -61,8 +61,8 @@ export default function CustomizePage() {
   const { theme, update, reset } = useTheme();
 
   return (
-    <div className="px-6 py-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / SETTINGS
@@ -90,7 +90,7 @@ export default function CustomizePage() {
                     "group flex cursor-pointer flex-col items-center gap-2 border p-3 transition-colors",
                     theme.accent === p.hex
                       ? "border-white/40 bg-white/5"
-                      : "border-line hover:border-line2"
+                      : "border-white/[0.08] hover:border-white/[0.2]"
                   )}
                   style={{ borderRadius: "var(--radius)" }}
                 >
@@ -117,7 +117,7 @@ export default function CustomizePage() {
                   type="color"
                   value={theme.accent}
                   onChange={(e) => update("accent", e.target.value)}
-                  className="h-9 w-14 cursor-pointer border border-line bg-void"
+                  className="h-9 w-14 cursor-pointer border border-white/[0.09] bg-void"
                 />
                 <input
                   defaultValue={theme.accent}
@@ -134,7 +134,7 @@ export default function CustomizePage() {
                   }}
                   placeholder="#ff4d2e"
                   maxLength={7}
-                  className="w-28 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                  className="w-28 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                 />
               </div>
               <div className="mt-1 font-mono text-[9px] text-zinc-600">
@@ -143,7 +143,7 @@ export default function CustomizePage() {
             </div>
 
             {/* Live preview */}
-            <div className="mt-4 border border-line bg-panel2 p-4">
+            <div className="mt-4 glass-2 p-4">
               <div className="mb-2 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
                 Preview
               </div>
@@ -218,13 +218,33 @@ export default function CustomizePage() {
             <Section title="Corner style">
               <Radio<ThemeConfig["borderRadius"]>
                 options={[
-                  { id: "sharp", label: "Sharp", hint: "0px" },
-                  { id: "subtle", label: "Subtle", hint: "4px" },
-                  { id: "rounded", label: "Rounded", hint: "8px" },
+                  { id: "sharp", label: "Sharp", hint: "glass, squared" },
+                  { id: "subtle", label: "Subtle", hint: "glass, soft" },
+                  { id: "rounded", label: "Rounded", hint: "glass, pill" },
                 ]}
                 value={theme.borderRadius}
                 onChange={(v) => update("borderRadius", v)}
               />
+              <div className="mt-2 font-mono text-[9px] leading-relaxed text-zinc-600">
+                Corners only. The frosted surfaces, lit edges and shadows stay
+                either way — this does not revert to the old flat look.
+              </div>
+            </Section>
+
+            <Section title="Ambient glow">
+              <Radio<ThemeConfig["ambient"]>
+                options={[
+                  { id: "off", label: "Off", hint: "flat black" },
+                  { id: "subtle", label: "Subtle", hint: "default" },
+                  { id: "strong", label: "Strong", hint: "more colour" },
+                ]}
+                value={theme.ambient}
+                onChange={(v) => update("ambient", v)}
+              />
+              <div className="mt-2 font-mono text-[9px] leading-relaxed text-zinc-600">
+                The soft colour behind the interface that the glass panels pick
+                up. Off gives a plain black backdrop.
+              </div>
             </Section>
 
             <Section title="Noise texture overlay">
@@ -239,7 +259,7 @@ export default function CustomizePage() {
               </div>
             </Section>
 
-            <div className="mt-6 border-t border-line pt-4 font-mono text-[10px] leading-relaxed text-zinc-600">
+            <div className="mt-6 border-t border-white/[0.07] pt-4 font-mono text-[10px] leading-relaxed text-zinc-600">
               All settings are stored locally in your browser and apply instantly.
               They do not affect the pipeline, API, or generated emails.
             </div>

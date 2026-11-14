@@ -73,6 +73,7 @@ src/
 │   ├── variants.ts           # A/B definitions, assignment, performance
 │   ├── followups.ts          # Follow-up engine (implemented, not a placeholder)
 │   ├── hunter.ts             # Manual Find email (never called automatically)
+│   ├── scroll-restore.ts     # Frame-accurate list scroll restoration (v1.5, fixed v1.6)
 │   ├── metrics.ts            # Long-form vs Shorts research metrics (prompting)
 │   ├── analytics.ts          # Outcome analytics: ranges, funnel, links
 │   ├── discovery.ts          # Native YouTube keyword search + ICP filtering
@@ -135,6 +136,19 @@ Logic resides in `src/lib/pipeline.ts`. The pipeline is **batch-processed** and 
 ### Stage 02: Generate (AI)
 - **Engine**: `src/lib/llm.ts` switches between Gemini (cloud, batched, RPM-paced) and any
   OpenAI-compatible local server.
+- **Batch alignment (v1.5) — the cross-lead contamination fix.** Several prospects share one
+  Gemini request, so the response must be matched back to the right lead. Checking the array
+  *length* alone is not enough: a shuffled or cross-written response has the right length and
+  silently puts one lead's email on another. `analyzeBatch` therefore:
+  1. requires a `leadRef` (brief number) on every object, enforced in the response schema;
+  2. verifies the refs form a complete, duplicate-free `1…N` permutation and sorts by
+     `leadRef` — a correct-but-misordered response is repaired, not trusted;
+  3. compares each email's text against the *other* channels' names and rejects the batch if
+     brief *i*'s copy mentions brief *j*'s channel, which catches a model that echoes the right
+     number but writes the wrong copy.
+  A rejected batch throws, the pipeline logs why, and every lead in it is regenerated with its
+  own request — one brief per request cannot misalign. `analyzeMany` passes the channel names
+  through as `leadNames` to enable step 3.
 - **A/B variants**: before the prompt is built, `assignVariantForLead()` assigns the lead a
   variant (50/50, balance-aware). The variant's `instruction`, `subjectInstruction` and
   `subjectPrefix` are appended to the prompt **after** the template so they win. The assignment
@@ -441,7 +455,43 @@ beside the email field. It calls `POST /api/hunter/find { leadId }`.
 - **Provider**: `src/components/theme-provider.tsx`
 - **Mechanism**: derives a palette (hover, selection, RGB components) from a hex accent and injects
   `--color-accent` variables into `:root`.
-- **Storage**: `sidebarDensity`, `borderRadius` persist in `localStorage`.
+- **Storage**: `accent`, `sidebarDensity`, `fontSize`, `borderRadius`, `showNoise` and `ambient`
+  persist in `localStorage`.
+
+### The glass surface system (v1.6)
+
+Every page shares one material. Nothing paints its own surface treatment; the primitives do.
+
+| Token / class | Purpose |
+|---|---|
+| `--glass-bg` / `--glass-bg-2` | Translucent fills for raised and nested surfaces |
+| `--glass-edge` / `--glass-edge-soft` | 1px lit edge (bright at the top, fading down) |
+| `--glass-shadow` | Ambient drop shadow + inner top highlight |
+| `--glass-blur` | Backdrop blur radius |
+| `.glass` | Raised surface: fill, lit edge (pseudo-element), shadow, blur, rounded |
+| `.glass-2` | Nested/inset surface — **no blur**, because nesting blur is expensive and looks muddy |
+| `.glass-bar` | Frosted bar that floats over content (bulk action bar) |
+| `.glass-sheen` | Thin highlight along the top edge |
+| `.glass-hover` | Hover lift |
+| `.ambient-aurora` | The colour behind the glass, scaled by `--ambient-opacity` |
+| `.ambient-vignette` | Edge darkening so the aurora does not wash out |
+
+**Three rules that make it work:**
+
+1. **Something must be behind the glass.** A translucent panel over pure black reads as a hole,
+   not a pane. Hence the aurora and the lifted `#0a0c10` page base.
+2. **Blur only at the top level.** Nested surfaces use a flat translucent fill instead; stacking
+   `backdrop-filter` is costly and visually muddy.
+3. **Radius is one scale.** `--radius-xs … --radius-xl` are set together from the Customize
+   preset, and `.glass` reads `--glass-radius`. "Sharp" changes corners only — it does not
+   revert the material.
+
+Components that carry the styling: `Panel`, `PanelHeader`, `Btn`, `StatusPill`, `Toggle`,
+`ProgressBar`, `PageHeader` (all in `src/components/ui.tsx`). Inputs are restyled through a
+`:root`-level rule so the ~40 existing `<input>` call sites did not need touching.
+
+> **Keep it consistent:** add new surfaces as `.glass` / `.glass-2`. Do not reintroduce
+> `border border-line bg-panel` — those classes are no longer part of the visual language.
 
 ---
 
@@ -515,6 +565,19 @@ appended from a stored high-water mark (`SHEET_SYNC_ACTIVITY_CURSOR`); a forced
 sync rewrites it so a manual "Sync now" always reconciles.
 
 Tabs are created automatically (`addSheet`) when missing.
+
+**Write parameter binding (v1.5 fix).** `majorDimension` is a field of
+`ValueRange` / `AppendValuesRequestBody`, **not** a query parameter, for
+`values.update` and `values.append` (it *is* valid in the query of `values.get`).
+Sending it in the query string made Google reject every write with
+`Invalid JSON payload received. Unknown name "majorDimension": Cannot bind query
+parameter`, which broke the whole mirror. It now travels in the request body:
+
+```
+PUT  …/values/<range>?valueInputOption=RAW      body: { majorDimension: "ROWS", values }
+POST …/values/<range>:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS
+                                               body: { majorDimension: "ROWS", values }
+```
 
 ### Triggers
 1. **Event-driven (primary).** `scheduleSheetSync()` is called from every path
@@ -642,10 +705,69 @@ Exercised against PostgreSQL 18 plus a local mock of the Google OAuth + Sheets e
 ### v1.3 — UX fixes
 | Check | Result |
 |---|---|
-| Scroll restore | 9/9 assertions: no unmount write, writes suppressed while pending, restore waits for rows, retries until reachable, attempt cap, flag cleared |
+| Scroll restore | v1.3 tested storage bookkeeping only (9/9) but missed that the restore was overwritten by the framework — see v1.5 and the v1.6 correction |
 | Tag colours | 11/11 assertions: hex validation rejects injection, hash fallback deterministic, override precedence, chip style derivation |
 | Colour API | set → persisted → invalid input rejected (unchanged) → `null` resets |
 | Bulk tag add | 3 of 3 selected leads tagged, existing tags preserved |
 | Bulk tag remove | 3 of 3 cleared; case-variant re-add correctly a no-op (`updated: 0`) |
+
+### v1.6 — Liquid-glass visual system
+
+Verified with a real headless Chromium (installed from inside an npm package, since the sandbox
+cannot download a browser) against the running app with seeded data, not by inspection alone.
+
+| Check | Result |
+|---|---|
+| All 8 pages render | 200 + screenshots reviewed; only console error is Google Fonts (unreachable here) |
+| Glass material reads as raised | sampled and iterated: fill lifted to `rgba(255,255,255,0.055)`, page base `#0a0c10`, aurora strengthened until visible |
+| Corner style | 6px / 18px / 26px applied live and persisted (verified via computed `border-radius`) |
+| Ambient glow | Off = `opacity 0`, Subtle = 1, Strong = 1.7; screenshots confirm flat vs warm |
+| Reset to defaults | restores accent, density, font, corners, noise, ambient |
+| Toggle switch | was rendering 12.9px wide (flex-shrunk); now 36px with `shrink-0` |
+| Scroll restore, deep offsets | **5/5** depths (0/25/50/75/95%) restored exactly — previously failed below ~15% |
+| Scroll restore vs user input | mid-restore wheel scroll is respected, not overridden |
+| No functional regression | all API routes 200; search filters; tabs, theming and navigation work |
+| Protected files | `worker/src/index.ts` and `src/lib/tracking.ts` untouched |
+
+---
+
+### v1.5 — Data-integrity and sheet fixes
+
+**Cross-lead email contamination.** Reproduced first (a mock Gemini returning the right number
+of objects in the wrong order produced 2 of 3 emails belonging to another lead), then fixed and
+re-tested through the real `runGenerate`:
+
+| Check | Result |
+|---|---|
+| Clean batch | 3/3 leads received their own copy |
+| Correct `leadRef`s, shuffled order | repaired by sorting on `leadRef`; 3/3 correct |
+| No `leadRef` at all | batch rejected, per-lead fallback; 3/3 correct |
+| Duplicate refs `[1,1,3]` | batch rejected, per-lead fallback; 3/3 correct |
+| Right refs, wrong content | rejected: *"the email written for X contains details belonging to Y"*; per-lead fallback gave 3/3 correct, and no cross-written copy was saved |
+| Rejection logging | reason written to the activity log each time |
+
+**Sheet write binding.** A mock enforcing Google's real parameter rules reproduced the user's
+error verbatim with the old code — `Invalid JSON payload received. Unknown name
+"majorDimension": Cannot bind query parameter` — and accepted the fixed code:
+
+| Check | Result |
+|---|---|
+| `values.update` / `values.append` | succeed with `majorDimension` in the body |
+| Full three-tab sync | 3 leads / 4 activity / 1 suppression, all three tabs auto-created, 27 columns |
+| Repeat sync | no duplicate tabs, no errors, counts stable |
+| Edit propagation | renaming a lead appeared in the sheet on the next sync |
+
+**Scroll restoration.** Tested against a simulated environment where the framework resets
+`scrollTo(0)` on a later frame (12/12):
+
+| Check | Result |
+|---|---|
+| Basic restore | reaches the saved offset |
+| Framework resets scroll after restore | **holds** — the frame-by-frame re-assert beats it (the actual bug) |
+| Repeated hostile resets | still settles correctly |
+| Page short while rows load | waits, then restores when the document grows |
+| Unreachable target | times out **without** overwriting the stored offset with 0 (old bug) |
+| User scrolls mid-restore | stops immediately, never fights the user |
+| `onDone` | fires exactly once |
 | Bulk tag validation | empty selection and missing tag name both rejected with a message |
 | Find email route | `configured: false` + guidance when unkeyed; invalid `leadId` → 400; `has_email` and `no_domain` skip **without** contacting Hunter; exactly 1 Hunter request on a real find; double-click stays at 1 |

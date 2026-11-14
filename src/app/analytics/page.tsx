@@ -125,7 +125,7 @@ function KpiCard({
   hint?: string;
 }) {
   return (
-    <div className="border border-line bg-panel p-5" title={hint}>
+    <div className="glass p-5" title={hint}>
       <div className="flex items-center justify-between">
         <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">{label}</span>
         <span className={accent ? "text-[var(--color-accent)]" : "text-zinc-600"}>{icon}</span>
@@ -177,7 +177,8 @@ function FunnelBar({
           style={{
             height: `${Math.max(8, pct)}%`,
             background: color,
-            borderRadius: "var(--radius, 0)",
+            borderRadius: "8px 8px 3px 3px",
+            boxShadow: `0 0 18px -6px ${color}`,
           }}
         />
       </div>
@@ -242,9 +243,9 @@ export default function AnalyticsPage() {
   ];
 
   return (
-    <div className="px-6 py-6 lg:px-8">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / ANALYTICS
@@ -263,12 +264,11 @@ export default function AnalyticsPage() {
               key={r.id}
               onClick={() => setPreset(r.id)}
               className={cx(
-                "cursor-pointer border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors",
+                "cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors",
                 preset === r.id
-                  ? "border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                  : "border-line text-zinc-500 hover:text-zinc-300"
+                  ? "border-[var(--color-accent)]/40 bg-[var(--color-accent)]/12 text-[var(--color-accent)]"
+                  : "border-white/[0.08] bg-white/[0.03] text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300"
               )}
-              style={{ borderRadius: "var(--radius)" }}
             >
               {r.label}
             </button>
@@ -298,8 +298,8 @@ export default function AnalyticsPage() {
                   className={cx(
                     "cursor-pointer border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em]",
                     customMode === id
-                      ? "border-line2 bg-panel2 text-white"
-                      : "border-line text-zinc-500 hover:text-zinc-300"
+                      ? "border-accent/35 bg-accent/12 text-white"
+                      : "border-white/[0.08] text-zinc-500 hover:text-zinc-300"
                   )}
                 >
                   {label}
@@ -314,7 +314,7 @@ export default function AnalyticsPage() {
                   type="date"
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
-                  className="border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                  className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                 />
               </label>
             )}
@@ -326,7 +326,7 @@ export default function AnalyticsPage() {
                   type="month"
                   value={month}
                   onChange={(e) => setMonth(e.target.value)}
-                  className="border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                  className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                 />
               </label>
             )}
@@ -339,7 +339,7 @@ export default function AnalyticsPage() {
                     type="date"
                     value={from}
                     onChange={(e) => setFrom(e.target.value)}
-                    className="border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                    className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                   />
                 </label>
                 <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
@@ -348,7 +348,7 @@ export default function AnalyticsPage() {
                     type="date"
                     value={to}
                     onChange={(e) => setTo(e.target.value)}
-                    className="border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                    className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                   />
                 </label>
               </>
@@ -368,7 +368,7 @@ export default function AnalyticsPage() {
       {!loading && (
         <>
           {/* Definition note */}
-          <div className="mt-4 flex items-start gap-2 border border-line bg-panel2 px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+          <div className="mt-4 flex items-start gap-2 glass-2 px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
             <Info className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
             <span>
               Open rate = unique opens ÷ sends (scanner/proxy opens excluded). Click rate{" "}
@@ -434,7 +434,7 @@ export default function AnalyticsPage() {
 
           {/* Secondary counters */}
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div className="flex items-center justify-between border border-line bg-panel px-4 py-3">
+            <div className="flex items-center justify-between glass px-4 py-3">
               <div>
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
                   Possible opens
@@ -445,7 +445,7 @@ export default function AnalyticsPage() {
               </div>
               <span className="tnum font-display text-2xl font-bold text-warn">{f.possibleOpens}</span>
             </div>
-            <div className="flex items-center justify-between border border-line bg-panel px-4 py-3">
+            <div className="flex items-center justify-between glass px-4 py-3">
               <div>
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
                   Auto-replies
@@ -456,7 +456,7 @@ export default function AnalyticsPage() {
                 {f.autoReplies}
               </span>
             </div>
-            <div className="flex items-center justify-between border border-line bg-panel px-4 py-3">
+            <div className="flex items-center justify-between glass px-4 py-3">
               <div>
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
                   Out of office
@@ -467,7 +467,7 @@ export default function AnalyticsPage() {
                 {f.outOfOffice}
               </span>
             </div>
-            <div className="flex items-center justify-between border border-line bg-panel px-4 py-3">
+            <div className="flex items-center justify-between glass px-4 py-3">
               <div>
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-500">
                   Suppressed
@@ -529,7 +529,7 @@ export default function AnalyticsPage() {
                         </span>
                       </span>
                     </div>
-                    <div className="mt-1.5 h-[6px] bg-panel3">
+                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.07]">
                       <div
                         className="h-full transition-all duration-500"
                         style={{
@@ -568,10 +568,10 @@ export default function AnalyticsPage() {
                   return (
                     <div
                       key={v.variant}
-                      className="flex items-center justify-between border-b border-line/60 py-3 last:border-0"
+                      className="flex items-center justify-between border-b border-white/[0.055] py-3 last:border-0"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="border border-line bg-panel2 px-2 py-0.5 font-mono text-[10px] text-zinc-200">
+                        <span className="glass-2 px-2 py-0.5 font-mono text-[10px] text-zinc-200">
                           Variant {v.variant}
                         </span>
                         {!enough && v.sent > 0 && (
@@ -590,7 +590,7 @@ export default function AnalyticsPage() {
                     </div>
                   );
                 })}
-                <div className="mt-3 border border-line bg-panel2 px-3 py-2 font-mono text-[9px] leading-relaxed text-zinc-500">
+                <div className="mt-3 glass-2 px-3 py-2 font-mono text-[9px] leading-relaxed text-zinc-500">
                   A variant result is only meaningful after 100+ sends per variant. Variants are
                   fixed per lead at generation time — they never change afterwards.
                 </div>
@@ -611,7 +611,7 @@ export default function AnalyticsPage() {
                   </div>
                 )}
                 {links.map((l) => (
-                  <div key={`${l.linkId}-${l.label}`} className="border-b border-line/60 py-2.5 last:border-0">
+                  <div key={`${l.linkId}-${l.label}`} className="border-b border-white/[0.055] py-2.5 last:border-0">
                     <div className="flex items-center justify-between font-mono text-[10px]">
                       <span className="text-zinc-300 capitalize">
                         {l.label === "booking" ? "Booking link" : l.label === "website" ? "Website link" : "Other link"}
@@ -623,7 +623,7 @@ export default function AnalyticsPage() {
                         {l.clickShare.toFixed(0)}%
                       </span>
                     </div>
-                    <div className="mt-1.5 h-[6px] bg-panel3">
+                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.07]">
                       <div
                         className="h-full"
                         style={{
@@ -659,7 +659,7 @@ export default function AnalyticsPage() {
                 ].map((r) => (
                   <div
                     key={r.l}
-                    className="flex items-center justify-between border-b border-line/60 py-2 font-mono text-[11px] last:border-0"
+                    className="flex items-center justify-between border-b border-white/[0.055] py-2 font-mono text-[11px] last:border-0"
                   >
                     <span className="text-zinc-400">{r.l}</span>
                     <span className={cx("tnum font-semibold", r.c)}>{r.v}</span>
@@ -695,15 +695,15 @@ export default function AnalyticsPage() {
                         title={`${d.day}: ${d.sent} sent, ${d.replied} replied, ${d.bounced} bounced, ${d.possibleOpens} possible opens`}
                       >
                         <div
-                          className="absolute bottom-0 left-0 right-0 bg-zinc-800 transition-all"
-                          style={{ height: `${h}%`, borderRadius: "var(--radius)" }}
+                          className="absolute bottom-0 left-0 right-0 rounded-t-md bg-white/[0.06] transition-all"
+                          style={{ height: `${h}%` }}
                         />
                         <div
-                          className="absolute bottom-0 left-0 right-0 transition-all"
+                          className="absolute bottom-0 left-0 right-0 rounded-t-md transition-all"
                           style={{
                             height: `${rh}%`,
                             background: "var(--color-accent)",
-                            borderRadius: "var(--radius)",
+                            boxShadow: "0 0 14px -4px rgba(var(--color-accent-rgb), 0.8)",
                           }}
                         />
                       </div>
@@ -729,7 +729,7 @@ export default function AnalyticsPage() {
                   </div>
                 )}
                 {trend.length > 0 && (
-                  <div className="mt-3 grid grid-cols-3 gap-3 border-t border-line pt-3 font-mono text-[10px]">
+                  <div className="mt-3 grid grid-cols-3 gap-3 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
                     <div className="flex items-center justify-between">
                       <span className="text-zinc-600">Sent</span>
                       <span className="tnum text-zinc-200">

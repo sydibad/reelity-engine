@@ -244,7 +244,8 @@ export async function analyzeOne(cfg: LLMConfig, prompt: string): Promise<Gemini
 /** Cloud path batches several prospects per request; local path is one-by-one. */
 export async function analyzeMany(
   cfg: LLMConfig,
-  prompts: string[]
+  prompts: string[],
+  leadNames?: string[]
 ): Promise<GeminiAnalysis[]> {
   if (cfg.provider === "local") {
     const out: GeminiAnalysis[] = [];
@@ -256,7 +257,7 @@ export async function analyzeMany(
   }
   return prompts.length === 1
     ? [await analyzeProspect({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, prompt: prompts[0] })]
-    : analyzeBatch({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, prompts });
+    : analyzeBatch({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, prompts, leadNames });
 }
 
 /** Verifies the local server is reachable and can actually generate JSON. */

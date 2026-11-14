@@ -15,6 +15,7 @@ import {
   Tags,
 } from "lucide-react";
 import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
+import { ScrollRestoreController, browserScrollEnv } from "@/lib/scroll-restore";
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
@@ -137,6 +138,12 @@ export default function LeadsPage() {
   const restored = useRef(false);
   /** Scroll offset waiting to be re-applied once rows render. */
   const pendingScroll = useRef<number | null>(null);
+  /** Offset the active restore is aiming at (used to tell user scrolls apart). */
+  const targetRef = useRef(0);
+  /** The live restore, so the scroll listener can stand down when needed. */
+  const restoreRef = useRef<ScrollRestoreController | null>(null);
+  /** Row count the current restore was started for (avoids restarting on refresh). */
+  const startedForCountRef = useRef(-1);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -196,9 +203,9 @@ export default function LeadsPage() {
 
     // Scroll restoration — put the user back exactly where they left off.
     //
-    // The rows arrive asynchronously, so the first `scrollTo` runs before the
-    // page is tall enough to reach that offset. Retry until the document is
-    // tall enough AND the offset sticks, rather than a fixed-attempt guess.
+    // Only the target is read here; the actual restore is driven by the
+    // ScrollRestoreController effect once rows exist (it re-asserts the offset
+    // every frame until it holds, which survives Next.js resetting scroll).
     const y = Number(sessionStorage.getItem(SCROLL_KEY) ?? "0") || 0;
     if (y > 0) {
       pendingScroll.current = y;
@@ -209,47 +216,83 @@ export default function LeadsPage() {
 
   // Persist scroll position continuously.
   //
-  // IMPORTANT: while a restore is still pending we must NOT record the current
-  // (still-at-top) position — doing so overwrote the saved offset with 0 before
-  // the retry loop could reach it, which is why returning from a lead page
-  // always landed at the top. The unmount cleanup deliberately does NOT write
-  // either: it fires before the browser restores, and the value it would store
-  // is the pre-navigation one anyway.
+  // While a restore is still running we must NOT record the current (possibly
+  // still-at-top) position: that is what previously overwrote the saved offset
+  // with 0 and made the list always reopen at the top. The listener also
+  // cancels the restore if the user scrolls themselves, so it never fights a
+  // deliberate action.
   useEffect(() => {
     const onScroll = () => {
-      if (pendingScroll.current !== null) return;
-      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // Runs once the rows exist: keeps nudging until the offset is reachable.
-  useEffect(() => {
-    if (items.length === 0) return;
-    const target = pendingScroll.current;
-    if (target === null) return;
-
-    let attempts = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const attempt = () => {
-      attempts++;
-      window.scrollTo({ top: target, behavior: "auto" });
-      const reached = Math.abs(window.scrollY - target) <= 4;
-      const tallEnough = document.documentElement.scrollHeight >= target + window.innerHeight - 8;
-      if (reached || attempts >= 40) {
-        // Restore finished (or gave up): resume recording the real position.
-        pendingScroll.current = null;
-        if (!reached) sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+      const ctrl = restoreRef.current;
+      if (ctrl && ctrl.isRunning) {
+        // While a restore is running, scroll events are almost always OUR OWN
+        // `scrollTo` (or the framework resetting to 0 a frame later). Neither
+        // is the user taking over.
+        //
+        // The old check compared against the target and cancelled whenever the
+        // page was still at 0 — which is exactly the state during the first
+        // frames — so the restore killed itself and then wrote 0 to storage.
+        // That is why deep scroll positions were lost. Instead, only a real
+        // input gesture hands control back.
         return;
       }
-      if (!tallEnough || !reached) timer = setTimeout(attempt, 50);
+      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
     };
-    attempt();
+
+    // A genuine user gesture (wheel / touch / key) means stop restoring, and
+    // from then on record wherever they actually are.
+    const takeOver = () => {
+      const ctrl = restoreRef.current;
+      if (ctrl && ctrl.isRunning) {
+        ctrl.cancelForUser();
+        restoreRef.current = null;
+      }
+      pendingScroll.current = null;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", takeOver, { passive: true });
+    window.addEventListener("touchstart", takeOver, { passive: true });
+    window.addEventListener("keydown", takeOver);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", takeOver);
+      window.removeEventListener("touchstart", takeOver);
+      window.removeEventListener("keydown", takeOver);
+    };
+  }, []);
+
+  // Drive the restore. This used to be a 40-attempt (~2 s) loop that gave up
+  // and wrote 0 back to storage. The controller instead re-asserts the offset
+  // every frame until it holds steady across several frames — which is what
+  // survives the framework resetting scroll AFTER our last attempt.
+  useEffect(() => {
+    if (items.length === 0) return;
+    if (restoreRef.current) return;
+
+    const target = pendingScroll.current;
+    if (target === null || target <= 0) return;
+
+    // Wait until the DOM actually has rows before starting.
+    if (startedForCountRef.current === items.length) return;
+    startedForCountRef.current = items.length;
+
+    targetRef.current = target;
+    const ctrl = new ScrollRestoreController(browserScrollEnv(), {
+      target,
+      onDone: (reached) => {
+        pendingScroll.current = null;
+        restoreRef.current = null;
+        // On success record the real position; on failure keep the original
+        // saved value rather than clobbering it with 0.
+        if (reached) sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+      },
+    });
+    restoreRef.current = ctrl;
+    ctrl.start();
 
     return () => {
-      if (timer) clearTimeout(timer);
+      ctrl.stop();
+      if (restoreRef.current === ctrl) restoreRef.current = null;
     };
   }, [items.length]);
 
@@ -441,9 +484,9 @@ export default function LeadsPage() {
   }, [counts, total]);
 
   return (
-    <div className="px-6 py-6 lg:px-8">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
       {/* header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / PIPELINE
@@ -466,10 +509,10 @@ export default function LeadsPage() {
               key={t.id}
               onClick={() => setTab(t.id)}
               className={cx(
-                "flex cursor-pointer items-center gap-2 border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors",
+                "flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em] transition-all",
                 tab === t.id
-                  ? "border-line2 bg-panel2 text-white"
-                  : "border-line bg-transparent text-zinc-500 hover:text-zinc-300"
+                  ? "border-accent/35 bg-accent/12 text-white shadow-[0_6px_18px_-12px_rgba(var(--color-accent-rgb),0.9)]"
+                  : "border-white/[0.07] bg-white/[0.03] text-zinc-500 hover:border-white/[0.14] hover:bg-white/[0.06] hover:text-zinc-300"
               )}
             >
               {meta && tab === t.id && (
@@ -484,7 +527,7 @@ export default function LeadsPage() {
 
       {/* search + tag filter row */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <div className="flex flex-1 min-w-[260px] items-center gap-2 border border-line bg-panel px-3 py-1.5">
+        <div className="flex flex-1 min-w-[260px] items-center gap-2 glass px-3 py-1.5">
           <Search className="h-3.5 w-3.5 text-zinc-600" />
           <input
             value={q}
@@ -498,7 +541,7 @@ export default function LeadsPage() {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-2 border border-line bg-panel px-3 py-1.5">
+        <div className="flex items-center gap-2 glass px-3 py-1.5">
           <Tags className="h-3.5 w-3.5 text-zinc-600" />
           <select
             value={tagFilter}
@@ -517,7 +560,7 @@ export default function LeadsPage() {
 
       {/* sticky bulk bar — floats above the page so no scrolling is needed */}
       {selected.size > 0 && (
-        <div className="animate-fade-up sticky top-3 z-30 mt-3 flex flex-wrap items-center gap-3 border border-accent/50 bg-panel2/95 px-4 py-2.5 shadow-2xl backdrop-blur">
+        <div className="animate-fade-up glass-bar sticky top-3 z-30 mt-3 flex flex-wrap items-center gap-3 px-4 py-2.5">
           <span className="font-mono text-[11px] text-accent">{selected.size} selected</span>
           <Btn variant="lime" onClick={bulkApprove}>
             <CheckCheck className="h-3.5 w-3.5" /> Approve
@@ -530,7 +573,7 @@ export default function LeadsPage() {
           </Btn>
 
           {/* Bulk tagging — applies to every selected lead in one request. */}
-          <div className="flex items-center gap-1.5 border-l border-line/70 pl-3">
+          <div className="flex items-center gap-1.5 border-l border-white/[0.07] pl-3">
             <Tag className="h-3.5 w-3.5 text-zinc-500" />
             <input
               list="bulk-tag-options"
@@ -543,7 +586,7 @@ export default function LeadsPage() {
                 }
               }}
               placeholder="Tag selected…"
-              className="w-[130px] border border-line bg-void px-2 py-1 font-mono text-[10px] text-zinc-200 placeholder:text-zinc-700"
+              className="w-[130px] border border-white/[0.09] bg-void px-2 py-1 font-mono text-[10px] text-zinc-200 placeholder:text-zinc-700"
             />
             <datalist id="bulk-tag-options">
               {[...new Set([...tagVocab, ...availableTags.map((t) => t.tag)])].map((t) => (
@@ -568,7 +611,7 @@ export default function LeadsPage() {
                 setBulkTagInput("");
               }}
               disabled={!bulkTagInput.trim()}
-              className="cursor-pointer border border-line px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:border-danger/50 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+              className="cursor-pointer border border-white/[0.09] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:border-danger/50 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
             >
               Remove
             </button>
@@ -584,11 +627,11 @@ export default function LeadsPage() {
       )}
 
       {/* table */}
-      <div className="mt-4 border border-line bg-panel">
+      <div className="mt-4 glass">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1080px] border-collapse">
             <thead>
-              <tr className="border-b border-line text-left font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+              <tr className="border-b border-white/[0.07] text-left font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                 <th className="w-10 px-4 py-3">
                   <input
                     type="checkbox"
@@ -615,8 +658,15 @@ export default function LeadsPage() {
                 return (
                   <tr
                     key={lead.id}
-                    onClick={() => router.push(`/leads/${lead.id}`)}
-                    className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-panel2/70"
+                    onClick={() => {
+                      // Capture the offset at click time. The scroll listener
+                      // also records it, but doing it here guarantees the exact
+                      // position is saved even if no scroll event has fired
+                      // since the row count changed.
+                      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+                      router.push(`/leads/${lead.id}`);
+                    }}
+                    className="cursor-pointer border-b border-white/[0.055] transition-colors last:border-b-0 hover:bg-panel2/70"
                   >
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -633,10 +683,10 @@ export default function LeadsPage() {
                           <img
                             src={lead.channelThumbnail}
                             alt=""
-                            className="h-8 w-8 border border-line object-cover"
+                            className="h-8 w-8 border border-white/[0.09] object-cover"
                           />
                         ) : (
-                          <div className="flex h-8 w-8 items-center justify-center border border-line bg-panel3 font-display text-[11px] font-bold text-zinc-500">
+                          <div className="flex h-8 w-8 items-center justify-center glass-2 font-display text-[11px] font-bold text-zinc-500">
                             {(lead.channelName ?? "?").slice(0, 1).toUpperCase()}
                           </div>
                         )}
@@ -654,7 +704,7 @@ export default function LeadsPage() {
                     <td className="px-3 py-3">
                       {lead.channelCountry ? (
                         <span
-                          className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                          className="glass-2 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
                           title={lead.channelCountry}
                         >
                           {countryName(lead.channelCountry) ?? lead.channelCountry}
@@ -744,12 +794,12 @@ export default function LeadsPage() {
                             </span>
                           )}
                           {lead.replyType === "auto_reply" && (
-                            <span className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                            <span className="glass-2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
                               Auto-reply
                             </span>
                           )}
                           {lead.replyType === "out_of_office" && (
-                            <span className="border border-line bg-panel2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                            <span className="glass-2 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
                               Out of office
                             </span>
                           )}
@@ -821,7 +871,7 @@ export default function LeadsPage() {
           />
         )}
         {totalCount > items.length && (
-          <div className="flex items-center justify-between border-t border-line px-4 py-2.5">
+          <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-2.5">
             <span className="font-mono text-[10px] text-zinc-500">
               Showing <span className="tnum text-zinc-300">{items.length}</span> of{" "}
               <span className="tnum text-zinc-300">{totalCount}</span> leads in this view
@@ -835,7 +885,7 @@ export default function LeadsPage() {
           </div>
         )}
         {totalCount <= items.length && items.length > 0 && (
-          <div className="border-t border-line px-4 py-2 font-mono text-[10px] text-zinc-600">
+          <div className="border-t border-white/[0.07] px-4 py-2 font-mono text-[10px] text-zinc-600">
             {items.length} lead{items.length === 1 ? "" : "s"} in this view · nothing hidden
           </div>
         )}
@@ -843,7 +893,7 @@ export default function LeadsPage() {
 
       {/* toast */}
       {toast && (
-        <div className="animate-fade-up fixed bottom-6 right-6 z-50 border border-line2 bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200 shadow-2xl">
+        <div className="animate-fade-up fixed bottom-6 right-6 z-50 border border-white/[0.12] bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200 shadow-2xl">
           {toast}
         </div>
       )}
@@ -851,8 +901,8 @@ export default function LeadsPage() {
       {/* import modal */}
       {importOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-void/80 p-6 backdrop-blur-sm">
-          <div className="animate-fade-up w-full max-w-2xl border border-line2 bg-panel">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+          <div className="animate-fade-up w-full max-w-2xl border border-white/[0.12] bg-panel">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
               <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-400">
                 Import leads
               </div>
@@ -872,7 +922,7 @@ export default function LeadsPage() {
                 onChange={(e) => setImportText(e.target.value)}
                 rows={10}
                 placeholder={"https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/abc123XYZ99, creator@gmail.com"}
-                className="mt-3 w-full border border-line bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                className="mt-3 w-full border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
               />
               <div className="mt-4 flex items-center justify-between">
                 <span className="font-mono text-[10px] text-zinc-600">
