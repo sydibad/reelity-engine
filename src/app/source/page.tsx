@@ -241,8 +241,8 @@ export default function SourcePage() {
   const last = sched?.lastResult;
 
   return (
-    <div className="px-6 py-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / LEAD SOURCE
@@ -261,7 +261,7 @@ export default function SourcePage() {
               <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Armed for {sched.time}
             </span>
           ) : (
-            <span className="border border-line2 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            <span className="border border-white/[0.12] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
               Automation off
             </span>
           )}
@@ -291,7 +291,7 @@ export default function SourcePage() {
             }
           />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <SheetIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
               <span>
                 Google Cloud → enable <span className="text-zinc-300">Google Sheets API</span> → IAM
@@ -308,7 +308,7 @@ export default function SourcePage() {
                   Share your sheet with this address
                 </div>
                 <div className="flex items-stretch">
-                  <div className="flex-1 select-all border border-line bg-void px-3 py-2 font-mono text-[11px] break-all text-accent">
+                  <div className="flex-1 select-all border border-white/[0.09] bg-void px-3 py-2 font-mono text-[11px] break-all text-accent">
                     {cfg.serviceAccountEmail}
                   </div>
                   <button
@@ -317,7 +317,7 @@ export default function SourcePage() {
                       setCopied(true);
                       setTimeout(() => setCopied(false), 1800);
                     }}
-                    className="flex cursor-pointer items-center gap-1.5 border border-l-0 border-line px-3 font-mono text-[10px] text-zinc-400 hover:text-white"
+                    className="flex cursor-pointer items-center gap-1.5 border border-l-0 border-white/[0.08] px-3 font-mono text-[10px] text-zinc-400 hover:text-white"
                   >
                     <Copy className="h-3 w-3" /> {copied ? "Copied" : "Copy"}
                   </button>
@@ -334,7 +334,7 @@ export default function SourcePage() {
                 onChange={(e) => setSa(e.target.value)}
                 rows={5}
                 placeholder='{ "type": "service_account", "project_id": "...", "private_key": "-----BEGIN PRIVATE KEY-----\n..." }'
-                className="w-full resize-y border border-line bg-void px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                className="w-full resize-y border border-white/[0.09] bg-void px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
               />
             </div>
 
@@ -346,11 +346,11 @@ export default function SourcePage() {
                 value={sheetId}
                 onChange={(e) => setSheetId(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/d/1AbC.../edit"
-                className="w-full border border-line bg-void px-3 py-2 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
+                className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
               />
             </div>
 
-            <div className="mt-4 border border-line bg-panel2 px-4 py-3">
+            <div className="mt-4 glass-2 px-4 py-3">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <div className="text-[13px] font-medium text-zinc-200">
@@ -433,7 +433,7 @@ export default function SourcePage() {
         <Panel>
           <PanelHeader title="02 · Daily automation" right={<AlarmClock className="h-3.5 w-3.5 text-accent" />} />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 At the chosen time each day the engine runs unattended:{" "}
                 <span className="text-zinc-300">sync sheet → research every new lead → write every email</span>.
@@ -441,7 +441,7 @@ export default function SourcePage() {
               </span>
             </div>
 
-            <div className="mt-4 flex items-center justify-between border border-line bg-panel2 px-4 py-3">
+            <div className="mt-4 flex items-center justify-between glass-2 px-4 py-3">
               <div>
                 <div className="text-[13px] font-medium text-zinc-200">Run every day</div>
                 <div className="mt-0.5 font-mono text-[10px] text-zinc-600">
@@ -464,7 +464,7 @@ export default function SourcePage() {
                   type="time"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
-                  className="border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
               <Btn loading={busy === "sched"} onClick={() => saveSchedule(Boolean(sched?.enabled))}>
@@ -473,7 +473,7 @@ export default function SourcePage() {
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <div className="border border-line bg-panel2 px-3 py-2.5">
+              <div className="glass-2 px-3 py-2.5">
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   Machine clock
                 </div>
@@ -482,7 +482,7 @@ export default function SourcePage() {
                 </div>
                 <div className="truncate font-mono text-[9px] text-zinc-600">{sched?.timezone ?? ""}</div>
               </div>
-              <div className="border border-line bg-panel2 px-3 py-2.5">
+              <div className="glass-2 px-3 py-2.5">
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   Last run
                 </div>
@@ -496,7 +496,7 @@ export default function SourcePage() {
             </div>
 
             {last && (
-              <div className="mt-3 border border-line bg-void px-3.5 py-3">
+              <div className="mt-3 border border-white/[0.09] bg-void px-3.5 py-3">
                 <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   Last run result
                 </div>
@@ -529,7 +529,7 @@ export default function SourcePage() {
               </div>
             )}
 
-            <div className="mt-4 border-t border-line pt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
+            <div className="mt-4 border-t border-white/[0.07] pt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
               <div className="text-zinc-500">KEEPING IT ALIVE</div>
               <p className="mt-1.5">
                 The scheduler lives inside this app, so the terminal running{" "}
@@ -555,7 +555,7 @@ export default function SourcePage() {
             }
           />
           <div className="p-4">
-            <div className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 Drip-sends approved emails one at a time, spaced by the interval you set, within the
                 allowed hours. No bursts. Respects the daily send limit. Only sends leads with
@@ -564,7 +564,7 @@ export default function SourcePage() {
               </span>
             </div>
 
-            <div className="mt-4 flex items-center justify-between border border-line bg-panel2 px-4 py-3">
+            <div className="mt-4 flex items-center justify-between glass-2 px-4 py-3">
               <div>
                 <div className="text-[13px] font-medium text-zinc-200">
                   Enable auto-send
@@ -594,7 +594,7 @@ export default function SourcePage() {
                   max={120}
                   value={autoSend.intervalMin}
                   onChange={(e) => setAutoSend((s) => ({ ...s, intervalMin: Math.max(1, parseInt(e.target.value) || 5) }))}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
                 <div className="mt-1 font-mono text-[9px] text-zinc-700">minutes between each email</div>
               </div>
@@ -608,7 +608,7 @@ export default function SourcePage() {
                   max={23}
                   value={autoSend.startHour}
                   onChange={(e) => setAutoSend((s) => ({ ...s, startHour: Math.min(23, Math.max(0, parseInt(e.target.value) || 9)) }))}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
               <div>
@@ -621,7 +621,7 @@ export default function SourcePage() {
                   max={24}
                   value={autoSend.endHour}
                   onChange={(e) => setAutoSend((s) => ({ ...s, endHour: Math.min(24, Math.max(1, parseInt(e.target.value) || 17)) }))}
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
                 />
               </div>
             </div>

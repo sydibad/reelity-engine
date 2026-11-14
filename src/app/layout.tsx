@@ -23,9 +23,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="antialiased">
         <ThemeProvider>
+          {/* Ambient layers sit behind everything so the glass panels above
+              them have something to refract. Both are pointer-events:none. */}
+          <div className="ambient-aurora" aria-hidden />
+          <div className="ambient-vignette" aria-hidden />
           <div className="noise-overlay" aria-hidden />
           <Sidebar />
-          <main className="ml-60 min-h-screen">{children}</main>
+          <main className="relative z-10 ml-60 min-h-screen">{children}</main>
         </ThemeProvider>
       </body>
     </html>

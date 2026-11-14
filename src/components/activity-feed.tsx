@@ -80,7 +80,7 @@ export function ActivityFeed({ height = "h-[380px]" }: { height?: string }) {
             style={{ background: LEVEL_COLOR[item.level] ?? LEVEL_COLOR.info }}
           />
           {item.stage && (
-            <span className="shrink-0 border border-line2 px-1 text-[9px] uppercase tracking-[0.1em] text-zinc-600">
+            <span className="shrink-0 border border-white/[0.12] px-1 text-[9px] uppercase tracking-[0.1em] text-zinc-600">
               {item.stage}
             </span>
           )}

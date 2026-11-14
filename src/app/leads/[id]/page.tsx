@@ -98,7 +98,7 @@ interface VideoRow {
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="border border-line bg-panel2 px-3.5 py-3">
+    <div className="glass-2 px-3.5 py-3">
       <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">{label}</div>
       <div className="tnum mt-1.5 font-display text-xl font-bold text-white">{value}</div>
       {hint && <div className="mt-1 truncate font-mono text-[9px] text-zinc-600" title={hint}>{hint}</div>}
@@ -271,13 +271,13 @@ export default function LeadDetailPage() {
   const wordCount = copy.trim() ? copy.trim().split(/\s+/).length : 0;
 
   return (
-    <div className="px-6 py-6 lg:px-8">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
       {/* header — sticky so Approve/Delete/Re-send stay reachable while scrolling */}
-      <div className="sticky top-0 z-30 -mx-6 flex flex-wrap items-center justify-between gap-4 border-b border-line bg-void/95 px-6 py-3 backdrop-blur lg:-mx-8 lg:px-8">
+      <div className="sticky top-0 z-30 -mx-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-void/95 px-6 py-3 backdrop-blur lg:-mx-8 lg:px-8">
         <div className="flex items-center gap-4">
           <button
             onClick={goBack}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-line text-zinc-500 transition-colors hover:border-line2 hover:text-white"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-white/[0.09] text-zinc-500 transition-colors hover:border-line2 hover:text-white"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -345,7 +345,7 @@ export default function LeadDetailPage() {
       </div>
 
       {flash && (
-        <div className="animate-fade-up mt-4 border border-line2 bg-panel2 px-4 py-2.5 font-mono text-[11px] text-zinc-200">
+        <div className="animate-fade-up mt-4 border border-white/[0.12] bg-panel2 px-4 py-2.5 font-mono text-[11px] text-zinc-200">
           {flash}
         </div>
       )}
@@ -403,7 +403,7 @@ export default function LeadDetailPage() {
                   await patch({ tags: next });
                 }}
                 placeholder="Add a tag and press Enter"
-                className="flex-1 border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+                className="flex-1 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
               />
               <Btn
                 onClick={async () => {
@@ -503,9 +503,9 @@ export default function LeadDetailPage() {
               <div className="flex items-start gap-4">
                 {lead.channelThumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={lead.channelThumbnail} alt="" className="h-14 w-14 border border-line object-cover" />
+                  <img src={lead.channelThumbnail} alt="" className="h-14 w-14 border border-white/[0.09] object-cover" />
                 ) : (
-                  <div className="flex h-14 w-14 items-center justify-center border border-line bg-panel3 font-display text-lg font-bold text-zinc-500">
+                  <div className="flex h-14 w-14 items-center justify-center glass-2 font-display text-lg font-bold text-zinc-500">
                     {(lead.channelName ?? "?").slice(0, 1)}
                   </div>
                 )}
@@ -518,7 +518,7 @@ export default function LeadDetailPage() {
                     {formatNumber(lead.videoCount)} videos
                     {lead.channelPublishedAt && ` · since ${lead.channelPublishedAt.slice(0, 4)}`}
                     {lead.channelCountry && (
-                      <span className="ml-1.5 border border-line bg-panel2 px-1.5 py-0.5 text-[10px] text-zinc-200">
+                      <span className="ml-1.5 glass-2 px-1.5 py-0.5 text-[10px] text-zinc-200">
                         {countryName(lead.channelCountry)}
                       </span>
                     )}
@@ -544,7 +544,7 @@ export default function LeadDetailPage() {
 
               {/* Shorts vs long-form split */}
               {(lead.longformCount !== null || lead.shortsCount !== null) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border border-line bg-void px-3.5 py-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-2 border border-white/[0.09] bg-void px-3.5 py-2.5">
                   <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                     Content mix
                   </span>
@@ -561,7 +561,7 @@ export default function LeadDetailPage() {
               )}
 
               {lead.sourceVideoTitle && (
-                <div className="mt-2 border border-line bg-void px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
+                <div className="mt-2 border border-white/[0.09] bg-void px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
                   <span className="text-zinc-600">QUALIFYING VIDEO · </span>
                   {lead.sourceVideoTitle}
                   {lead.sourceVideoViews
@@ -571,7 +571,7 @@ export default function LeadDetailPage() {
               )}
 
               {lead.performanceSummary && (
-                <div className="mt-2 border border-line bg-void px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
+                <div className="mt-2 border border-white/[0.09] bg-void px-3.5 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
                   {lead.performanceSummary}
                 </div>
               )}
@@ -593,13 +593,13 @@ export default function LeadDetailPage() {
                   href={v.url ?? "#"}
                   target="_blank"
                   rel="noreferrer"
-                  className="group flex items-center gap-3 border-b border-line/60 px-4 py-2.5 transition-colors last:border-b-0 hover:bg-panel2/70"
+                  className="group flex items-center gap-3 border-b border-white/[0.055] px-4 py-2.5 transition-colors last:border-b-0 hover:bg-panel2/70"
                 >
                   {v.thumbnail ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={v.thumbnail} alt="" className="h-9 w-16 shrink-0 border border-line object-cover" />
+                    <img src={v.thumbnail} alt="" className="h-9 w-16 shrink-0 border border-white/[0.09] object-cover" />
                   ) : (
-                    <div className="h-9 w-16 shrink-0 border border-line bg-panel3" />
+                    <div className="h-9 w-16 shrink-0 glass-2" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -714,7 +714,7 @@ export default function LeadDetailPage() {
                   >
                     {hunterResult.message}
                     {hunterResult.candidates && hunterResult.candidates.length > 0 && (
-                      <div className="mt-2 space-y-1 border-t border-line/60 pt-2">
+                      <div className="mt-2 space-y-1 border-t border-white/[0.07]/60 pt-2">
                         {hunterResult.candidates.slice(0, 6).map((c) => (
                           <button
                             key={c.email}
@@ -748,7 +748,7 @@ export default function LeadDetailPage() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Run stage 02 to generate"
-                  className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+                  className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
                 />
               </div>
               <div>
@@ -758,10 +758,10 @@ export default function LeadDetailPage() {
                   onChange={(e) => setCopy(e.target.value)}
                   rows={11}
                   placeholder="Run stage 02 to generate the personalized copy"
-                  className="w-full resize-y border border-line bg-void px-3 py-2 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                  className="w-full resize-y border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
                 />
               </div>
-              <div className="flex items-center justify-between border-t border-line pt-3">
+              <div className="flex items-center justify-between border-t border-white/[0.07] pt-3">
                 <div className="flex items-center gap-2.5">
                   <Toggle
                     checked={lead.approved}

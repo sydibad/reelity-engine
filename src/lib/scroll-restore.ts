@@ -46,7 +46,7 @@ export interface ScrollRestoreOptions {
 }
 
 const DEFAULTS = {
-  timeoutMs: 5000,
+  timeoutMs: 8000,
   tolerancePx: 2,
   settleFrames: 3,
 };

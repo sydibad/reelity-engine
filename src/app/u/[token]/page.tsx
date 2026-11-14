@@ -41,7 +41,7 @@ export default function UnsubscribePage({ params }: { params: Promise<{ token: s
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-6">
-      <div className="w-full max-w-md border border-line bg-panel p-8">
+      <div className="w-full max-w-md glass p-8">
         <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
           REELITY / EMAIL PREFERENCES
         </div>

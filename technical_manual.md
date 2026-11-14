@@ -73,7 +73,7 @@ src/
 │   ├── variants.ts           # A/B definitions, assignment, performance
 │   ├── followups.ts          # Follow-up engine (implemented, not a placeholder)
 │   ├── hunter.ts             # Manual Find email (never called automatically)
-│   ├── scroll-restore.ts     # Frame-accurate list scroll restoration (v1.5)
+│   ├── scroll-restore.ts     # Frame-accurate list scroll restoration (v1.5, fixed v1.6)
 │   ├── metrics.ts            # Long-form vs Shorts research metrics (prompting)
 │   ├── analytics.ts          # Outcome analytics: ranges, funnel, links
 │   ├── discovery.ts          # Native YouTube keyword search + ICP filtering
@@ -455,7 +455,43 @@ beside the email field. It calls `POST /api/hunter/find { leadId }`.
 - **Provider**: `src/components/theme-provider.tsx`
 - **Mechanism**: derives a palette (hover, selection, RGB components) from a hex accent and injects
   `--color-accent` variables into `:root`.
-- **Storage**: `sidebarDensity`, `borderRadius` persist in `localStorage`.
+- **Storage**: `accent`, `sidebarDensity`, `fontSize`, `borderRadius`, `showNoise` and `ambient`
+  persist in `localStorage`.
+
+### The glass surface system (v1.6)
+
+Every page shares one material. Nothing paints its own surface treatment; the primitives do.
+
+| Token / class | Purpose |
+|---|---|
+| `--glass-bg` / `--glass-bg-2` | Translucent fills for raised and nested surfaces |
+| `--glass-edge` / `--glass-edge-soft` | 1px lit edge (bright at the top, fading down) |
+| `--glass-shadow` | Ambient drop shadow + inner top highlight |
+| `--glass-blur` | Backdrop blur radius |
+| `.glass` | Raised surface: fill, lit edge (pseudo-element), shadow, blur, rounded |
+| `.glass-2` | Nested/inset surface — **no blur**, because nesting blur is expensive and looks muddy |
+| `.glass-bar` | Frosted bar that floats over content (bulk action bar) |
+| `.glass-sheen` | Thin highlight along the top edge |
+| `.glass-hover` | Hover lift |
+| `.ambient-aurora` | The colour behind the glass, scaled by `--ambient-opacity` |
+| `.ambient-vignette` | Edge darkening so the aurora does not wash out |
+
+**Three rules that make it work:**
+
+1. **Something must be behind the glass.** A translucent panel over pure black reads as a hole,
+   not a pane. Hence the aurora and the lifted `#0a0c10` page base.
+2. **Blur only at the top level.** Nested surfaces use a flat translucent fill instead; stacking
+   `backdrop-filter` is costly and visually muddy.
+3. **Radius is one scale.** `--radius-xs … --radius-xl` are set together from the Customize
+   preset, and `.glass` reads `--glass-radius`. "Sharp" changes corners only — it does not
+   revert the material.
+
+Components that carry the styling: `Panel`, `PanelHeader`, `Btn`, `StatusPill`, `Toggle`,
+`ProgressBar`, `PageHeader` (all in `src/components/ui.tsx`). Inputs are restyled through a
+`:root`-level rule so the ~40 existing `<input>` call sites did not need touching.
+
+> **Keep it consistent:** add new surfaces as `.glass` / `.glass-2`. Do not reintroduce
+> `border border-line bg-panel` — those classes are no longer part of the visual language.
 
 ---
 
@@ -669,11 +705,31 @@ Exercised against PostgreSQL 18 plus a local mock of the Google OAuth + Sheets e
 ### v1.3 — UX fixes
 | Check | Result |
 |---|---|
-| Scroll restore | v1.3 tested the storage bookkeeping only (9/9) but missed that the restore itself was overwritten by the framework — see v1.5 |
+| Scroll restore | v1.3 tested storage bookkeeping only (9/9) but missed that the restore was overwritten by the framework — see v1.5 and the v1.6 correction |
 | Tag colours | 11/11 assertions: hex validation rejects injection, hash fallback deterministic, override precedence, chip style derivation |
 | Colour API | set → persisted → invalid input rejected (unchanged) → `null` resets |
 | Bulk tag add | 3 of 3 selected leads tagged, existing tags preserved |
 | Bulk tag remove | 3 of 3 cleared; case-variant re-add correctly a no-op (`updated: 0`) |
+
+### v1.6 — Liquid-glass visual system
+
+Verified with a real headless Chromium (installed from inside an npm package, since the sandbox
+cannot download a browser) against the running app with seeded data, not by inspection alone.
+
+| Check | Result |
+|---|---|
+| All 8 pages render | 200 + screenshots reviewed; only console error is Google Fonts (unreachable here) |
+| Glass material reads as raised | sampled and iterated: fill lifted to `rgba(255,255,255,0.055)`, page base `#0a0c10`, aurora strengthened until visible |
+| Corner style | 6px / 18px / 26px applied live and persisted (verified via computed `border-radius`) |
+| Ambient glow | Off = `opacity 0`, Subtle = 1, Strong = 1.7; screenshots confirm flat vs warm |
+| Reset to defaults | restores accent, density, font, corners, noise, ambient |
+| Toggle switch | was rendering 12.9px wide (flex-shrunk); now 36px with `shrink-0` |
+| Scroll restore, deep offsets | **5/5** depths (0/25/50/75/95%) restored exactly — previously failed below ~15% |
+| Scroll restore vs user input | mid-restore wheel scroll is respected, not overridden |
+| No functional regression | all API routes 200; search filters; tabs, theming and navigation work |
+| Protected files | `worker/src/index.ts` and `src/lib/tracking.ts` untouched |
+
+---
 
 ### v1.5 — Data-integrity and sheet fixes
 

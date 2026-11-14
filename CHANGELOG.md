@@ -9,6 +9,41 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-14 (v1.6)
+
+### Changed — "liquid glass" visual system
+- **Every page now uses one frosted-glass surface language** instead of flat bordered boxes:
+  translucent fills, a lit top edge, soft ambient shadows and rounded corners. Panels, metric
+  cards, tables, forms, buttons, pills, toggles and progress bars all share it.
+- **Ambient backdrop.** Glass needs something behind it to refract, so a very low-contrast
+  aurora (warm accent bloom top-left, cool counterweight top-right) now sits behind the
+  interface. The page base was lifted from `#08090b` to `#0a0c10` so panels read as *raised*
+  rather than as holes — that contrast is what makes glass look like material.
+- **Centralised, so it stays consistent.** `Panel`, `PanelHeader`, `Btn`, `StatusPill`,
+  `Toggle`, `ProgressBar` and the new `PageHeader` carry the styling; ~55 inline panels were
+  migrated to the same classes. Sidebar, seg-controls, filter tabs, bulk action bar, charts
+  and the public unsubscribe page all follow.
+- **Colour discipline kept.** No new hues. Still one accent, graphite surfaces and the existing
+  status colours; the "premium" comes from edges and depth, not saturation.
+
+### Added
+- `Customize → Ambient glow` — **Off / Subtle / Strong**. Off gives the plain flat backdrop for
+  anyone who prefers the previous look.
+- `Customize → Corner style` now drives the whole glass radius scale (6px / 18px / 26px at the
+  panel level). It changes corners only; the glass material stays either way.
+
+### Fixed
+- **Toggle switches rendered as two overlapping dots.** In a flex row the fixed 36px width was
+  being shrunk to ~12px (`flex-shrink: 1`), so the thumb overflowed the track. Added `shrink-0`;
+  the switch now renders as a proper pill.
+- **Scroll restore still failed at deep offsets** (the v1.5 fix only held near the top). The
+  scroll listener treated the restore's *own* scroll event as a user takeover, cancelled the
+  restore and wrote `0` over the saved offset. Scroll events are now ignored while a restore
+  runs; only a real input gesture (wheel / touch / key) hands control back. Verified 5/5 depths
+  (0/25/50/75/95%) restore exactly, and a mid-restore wheel scroll is respected.
+
+---
+
 ## [Unreleased] — 2026-11-14 (v1.5)
 
 ### Fixed

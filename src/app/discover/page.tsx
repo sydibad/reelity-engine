@@ -134,7 +134,7 @@ function NumField({
         step={step}
         min={0}
         onChange={(e) => onChange(Number(e.target.value) || 0)}
-        className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+        className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
       />
       {hint && <div className="mt-1 font-mono text-[9px] text-zinc-700">{hint}</div>}
     </div>
@@ -143,7 +143,7 @@ function NumField({
 
 function RunMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="border border-line bg-panel2 px-3 py-2.5 text-center">
+    <div className="glass-2 px-3 py-2.5 text-center">
       <div className="tnum font-display text-xl font-bold text-white">{value}</div>
       <div className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.16em] text-zinc-600">
         {label}
@@ -262,8 +262,8 @@ export default function DiscoverPage() {
     setConfig((c) => ({ ...c, [key]: value }));
 
   return (
-    <div className="px-6 py-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <div className="px-6 py-8 lg:px-10 lg:py-9">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
             REELITY / NATIVE LEAD GEN
@@ -328,7 +328,7 @@ export default function DiscoverPage() {
                 onChange={(e) => setQueryText(e.target.value)}
                 rows={9}
                 placeholder={"saas founder\nfinancial coach\nbusiness coach\nreal estate investor"}
-                className="mt-3 w-full resize-y border border-line bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                className="mt-3 w-full resize-y border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
               />
 
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -357,7 +357,7 @@ export default function DiscoverPage() {
                   <select
                     value={config.order}
                     onChange={(e) => set("order", e.target.value as DiscoveryConfig["order"])}
-                    className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
+                    className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200"
                   >
                     <option value="relevance">Relevance</option>
                     <option value="date">Newest first</option>
@@ -366,7 +366,7 @@ export default function DiscoverPage() {
                 </div>
               </div>
 
-              <div className="mt-4 border border-line bg-panel2 p-3">
+              <div className="mt-4 glass-2 p-3">
                 <div className="flex items-center justify-between font-mono text-[10px]">
                   <span className="flex items-center gap-2 text-zinc-400">
                     <Gauge className="h-3.5 w-3.5 text-accent" /> Estimated search budget
@@ -392,7 +392,7 @@ export default function DiscoverPage() {
           <Panel>
             <PanelHeader title="03 · Automation" right={<Clock3 className="h-3.5 w-3.5 text-accent" />} />
             <div className="p-4">
-              <div className="flex items-center justify-between gap-4 border border-line bg-panel2 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 glass-2 px-4 py-3">
                 <div>
                   <div className="text-[13px] font-medium text-zinc-200">
                     Include in daily automation
@@ -458,7 +458,7 @@ export default function DiscoverPage() {
                     value={countryText}
                     onChange={(e) => setCountryText(e.target.value)}
                     placeholder="US, GB, CA, AU"
-                    className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
+                    className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
                   />
                   <div className="mt-1 font-mono text-[9px] text-zinc-700">blank = any / unknown allowed</div>
                 </div>
@@ -470,21 +470,21 @@ export default function DiscoverPage() {
                     value={excludeCountryText}
                     onChange={(e) => setExcludeCountryText(e.target.value)}
                     placeholder="IN, PK, BD"
-                    className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
+                    className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
                   />
                   <div className="mt-1 font-mono text-[9px] text-zinc-700">reject channels from these countries</div>
                 </div>
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-                <div className="flex items-center justify-between border border-line bg-panel2 px-4 py-3">
+                <div className="flex items-center justify-between glass-2 px-4 py-3">
                   <div>
                     <div className="text-[12px] font-medium text-zinc-200">Exclude YouTube Shorts</div>
                     <div className="mt-0.5 font-mono text-[9px] text-zinc-600">recommended · format-aware detection</div>
                   </div>
                   <Toggle checked={config.excludeShorts} onChange={(v) => set("excludeShorts", v)} />
                 </div>
-                <div className="flex items-center justify-between border border-line bg-panel2 px-4 py-3">
+                <div className="flex items-center justify-between glass-2 px-4 py-3">
                   <div>
                     <div className="text-[12px] font-medium text-zinc-200">One lead per channel</div>
                     <div className="mt-0.5 font-mono text-[9px] text-zinc-600">keeps the strongest source video</div>
@@ -503,7 +503,7 @@ export default function DiscoverPage() {
                     maxLength={2}
                     onChange={(e) => set("regionCode", e.target.value.toUpperCase())}
                     placeholder="US (optional)"
-                    className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
+                    className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
                   />
                 </div>
                 <div>
@@ -514,7 +514,7 @@ export default function DiscoverPage() {
                     value={config.relevanceLanguage}
                     onChange={(e) => set("relevanceLanguage", e.target.value)}
                     placeholder="en"
-                    className="w-full border border-line bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+                    className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
                   />
                 </div>
               </div>
@@ -545,12 +545,12 @@ export default function DiscoverPage() {
                 </div>
 
                 {result.sample.length > 0 && (
-                  <div className="mt-4 max-h-[320px] overflow-y-auto border border-line">
+                  <div className="mt-4 max-h-[320px] overflow-y-auto rounded-xl border border-white/[0.08]">
                     {result.sample.map((s) => (
                       <Link
                         key={s.leadId}
                         href={`/leads/${s.leadId}`}
-                        className="flex items-center gap-3 border-b border-line/60 px-3 py-2.5 transition-colors last:border-0 hover:bg-panel2"
+                        className="flex items-center gap-3 border-b border-white/[0.055] px-3 py-2.5 transition-colors last:border-0 hover:bg-panel2"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[12px] font-medium text-zinc-200">
@@ -585,7 +585,7 @@ export default function DiscoverPage() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] border-collapse">
             <thead>
-              <tr className="border-b border-line text-left font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
+              <tr className="border-b border-white/[0.07] text-left font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">
                 <th className="px-4 py-2.5">Run</th>
                 <th className="px-3 py-2.5">Queries</th>
                 <th className="px-3 py-2.5">Scanned</th>
@@ -598,7 +598,7 @@ export default function DiscoverPage() {
             </thead>
             <tbody>
               {runs.map((r) => (
-                <tr key={r.id} className="border-b border-line/60 text-[11px] last:border-0">
+                <tr key={r.id} className="border-b border-white/[0.055] text-[11px] last:border-0">
                   <td className="px-4 py-3 font-mono text-zinc-500">
                     #{r.id} · {timeAgo(r.createdAt)}
                   </td>
