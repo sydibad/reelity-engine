@@ -23,7 +23,16 @@ import { BOUNCE_ALERT_THRESHOLD } from "./settings";
 // Date ranges
 // ---------------------------------------------------------------------------
 
-export type RangePreset = "24h" | "7d" | "30d" | "90d" | "mtd" | "ytd" | "all" | "custom";
+export type RangePreset =
+  | "today"
+  | "24h"
+  | "7d"
+  | "30d"
+  | "90d"
+  | "mtd"
+  | "ytd"
+  | "all"
+  | "custom";
 
 export interface ResolvedRange {
   from: Date;
@@ -65,7 +74,7 @@ function parseDateInput(raw: string | null): Date | null {
 
 /**
  * Resolves a range from query params:
- *   range=24h|7d|30d|90d|mtd|ytd|all        presets
+ *   range=today|24h|7d|30d|90d|mtd|ytd|all   presets
  *   range=custom&from=2026-11-11&to=2026-11-11   a single day or a span
  *   range=custom&month=2026-11              a whole month ("November")
  */
@@ -80,6 +89,8 @@ export function resolveRange(params: URLSearchParams): ResolvedRange {
   };
 
   switch (preset) {
+    case "today":
+      return finish(startOfDay(now), to, "today");
     case "24h":
       return finish(new Date(now.getTime() - 86_400_000), to, "last 24 hours");
     case "7d":

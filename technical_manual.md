@@ -731,6 +731,19 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.7 — KPI dashboard corrections
+
+| Check | Result |
+|---|---|
+| Niche reply-rate scale | Chromium measured the 50% bar at 287/574px, 25% at 144/574px, 20% at 115/574px, and 0% at 0px; bars now match the printed percentage on a fixed 100% track |
+| Sent by niche | Visible volume chart added with counts and per-niche tooltips; verified against four niches (8, 6, 5, 4 sends) |
+| Daily trend visibility | Previously every bar column measured 0px tall; now columns resolve to 120px and the chart visibly renders the sent/replied series |
+| Daily trend totals | Each label/value pair is inline and 8px apart in the verified layout |
+| Today range | `range=today` returns a one-day range and is selectable from the dashboard preset row |
+| Typecheck and production build | `npx tsc --noEmit` and `npm run build` clean |
+
+---
+
 ### v1.5 — Data-integrity and sheet fixes
 
 **Cross-lead email contamination.** Reproduced first (a mock Gemini returning the right number
