@@ -22,9 +22,9 @@ import { useTheme } from "@/components/theme-provider";
 const NAV = [
   { href: "/", label: "Command Center", icon: LayoutDashboard, exact: true },
   { href: "/leads", label: "Lead Pipeline", icon: Rows3, exact: false },
-  { href: "/discover", label: "YouTube Discovery", icon: Compass, exact: false },
+  { href: "/discover", label: "Discovery Engine", icon: Compass, exact: false },
   { href: "/analytics", label: "KPI Dashboard", icon: BarChart3, exact: false },
-  { href: "/source", label: "Sheet & Schedule", icon: CalendarClock, exact: false },
+  { href: "/source", label: "Scheduler", icon: CalendarClock, exact: false },
   { href: "/settings", label: "Connections", icon: SlidersHorizontal, exact: false },
   { href: "/customize", label: "Customize", icon: Palette, exact: false },
 ];
@@ -95,7 +95,7 @@ export function Sidebar() {
             REELITY
           </div>
           <div className="mt-1 font-mono text-[9px] tracking-[0.3em] text-zinc-500">
-            OUTBOUND OS
+            OUTBOUND SYSTEM
           </div>
         </div>
       </Link>
@@ -174,7 +174,7 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-white/[0.07] px-5 py-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">
-        LOCAL · v1.0 · NO CAPTCHA HARMED
+        LOCAL · v1.7
       </div>
     </aside>
   );
