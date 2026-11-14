@@ -9,6 +9,36 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-14 (v1.5)
+
+### Fixed
+- **A generated email could contain another lead's details.** Confirmed and reproduced: when
+  several prospects were batched into one Gemini request, the code checked only that the
+  response was the right *length* — never that object *i* actually described brief *i*. A
+  shuffled or cross-written response therefore passed validation and was written onto the wrong
+  leads. Fixed on three levels:
+  - the batch prompt now requires a `leadRef` (the brief number) on every object, and the
+    schema enforces it;
+  - results are verified to be a complete, duplicate-free 1…N permutation and are sorted by
+    `leadRef`, so a misordered-but-correctly-labelled response is repaired instead of trusted;
+  - a content check rejects the batch when one lead's copy names a *different* lead's channel,
+    which catches a model that echoes the right number but writes the wrong copy.
+  A rejected batch falls back to one request per lead, where mixing briefs is impossible.
+  The reason is written to the activity log.
+- **Sheet sync failed with `Unknown name "majorDimension": Cannot bind query parameter`.**
+  `majorDimension` was in the query string of `values.update` and `values.append`, where Google
+  does not accept it; it belongs in the request body. Both calls corrected. Reproduced exactly
+  against a faithful mock before fixing, and the full three-tab sync now completes.
+- **Scroll position still not restored** when returning from a lead page. Two causes: the
+  previous retry loop gave up after ~2 s and then *saved the current position (0) over the
+  stored one*, destroying the offset; and Next.js can reset scroll on a frame **after** the
+  last restore attempt, so a restored position was silently undone. Restoration now runs
+  through `src/lib/scroll-restore.ts`, which re-asserts the offset every frame until it holds
+  across several consecutive frames, keeps the saved value on failure, and stops immediately
+  if the user scrolls themselves. The offset is also captured at click time.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.4)
 
 ### Changed

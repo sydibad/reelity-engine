@@ -15,6 +15,7 @@ import {
   Tags,
 } from "lucide-react";
 import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
+import { ScrollRestoreController, browserScrollEnv } from "@/lib/scroll-restore";
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
@@ -137,6 +138,12 @@ export default function LeadsPage() {
   const restored = useRef(false);
   /** Scroll offset waiting to be re-applied once rows render. */
   const pendingScroll = useRef<number | null>(null);
+  /** Offset the active restore is aiming at (used to tell user scrolls apart). */
+  const targetRef = useRef(0);
+  /** The live restore, so the scroll listener can stand down when needed. */
+  const restoreRef = useRef<ScrollRestoreController | null>(null);
+  /** Row count the current restore was started for (avoids restarting on refresh). */
+  const startedForCountRef = useRef(-1);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -196,9 +203,9 @@ export default function LeadsPage() {
 
     // Scroll restoration — put the user back exactly where they left off.
     //
-    // The rows arrive asynchronously, so the first `scrollTo` runs before the
-    // page is tall enough to reach that offset. Retry until the document is
-    // tall enough AND the offset sticks, rather than a fixed-attempt guess.
+    // Only the target is read here; the actual restore is driven by the
+    // ScrollRestoreController effect once rows exist (it re-asserts the offset
+    // every frame until it holds, which survives Next.js resetting scroll).
     const y = Number(sessionStorage.getItem(SCROLL_KEY) ?? "0") || 0;
     if (y > 0) {
       pendingScroll.current = y;
@@ -209,47 +216,59 @@ export default function LeadsPage() {
 
   // Persist scroll position continuously.
   //
-  // IMPORTANT: while a restore is still pending we must NOT record the current
-  // (still-at-top) position — doing so overwrote the saved offset with 0 before
-  // the retry loop could reach it, which is why returning from a lead page
-  // always landed at the top. The unmount cleanup deliberately does NOT write
-  // either: it fires before the browser restores, and the value it would store
-  // is the pre-navigation one anyway.
+  // While a restore is still running we must NOT record the current (possibly
+  // still-at-top) position: that is what previously overwrote the saved offset
+  // with 0 and made the list always reopen at the top. The listener also
+  // cancels the restore if the user scrolls themselves, so it never fights a
+  // deliberate action.
   useEffect(() => {
     const onScroll = () => {
-      if (pendingScroll.current !== null) return;
+      const ctrl = restoreRef.current;
+      if (ctrl && ctrl.isRunning) {
+        // A restore that is actively holding the offset is not a user scroll.
+        // Only treat a real departure from the target as taking over.
+        if (Math.abs(window.scrollY - targetRef.current) <= 8) return;
+        ctrl.cancelForUser();
+        restoreRef.current = null;
+      }
       sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Runs once the rows exist: keeps nudging until the offset is reachable.
+  // Drive the restore. This used to be a 40-attempt (~2 s) loop that gave up
+  // and wrote 0 back to storage. The controller instead re-asserts the offset
+  // every frame until it holds steady across several frames — which is what
+  // survives the framework resetting scroll AFTER our last attempt.
   useEffect(() => {
     if (items.length === 0) return;
+    if (restoreRef.current) return;
+
     const target = pendingScroll.current;
-    if (target === null) return;
+    if (target === null || target <= 0) return;
 
-    let attempts = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Wait until the DOM actually has rows before starting.
+    if (startedForCountRef.current === items.length) return;
+    startedForCountRef.current = items.length;
 
-    const attempt = () => {
-      attempts++;
-      window.scrollTo({ top: target, behavior: "auto" });
-      const reached = Math.abs(window.scrollY - target) <= 4;
-      const tallEnough = document.documentElement.scrollHeight >= target + window.innerHeight - 8;
-      if (reached || attempts >= 40) {
-        // Restore finished (or gave up): resume recording the real position.
+    targetRef.current = target;
+    const ctrl = new ScrollRestoreController(browserScrollEnv(), {
+      target,
+      onDone: (reached) => {
         pendingScroll.current = null;
-        if (!reached) sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
-        return;
-      }
-      if (!tallEnough || !reached) timer = setTimeout(attempt, 50);
-    };
-    attempt();
+        restoreRef.current = null;
+        // On success record the real position; on failure keep the original
+        // saved value rather than clobbering it with 0.
+        if (reached) sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+      },
+    });
+    restoreRef.current = ctrl;
+    ctrl.start();
 
     return () => {
-      if (timer) clearTimeout(timer);
+      ctrl.stop();
+      if (restoreRef.current === ctrl) restoreRef.current = null;
     };
   }, [items.length]);
 
@@ -615,7 +634,14 @@ export default function LeadsPage() {
                 return (
                   <tr
                     key={lead.id}
-                    onClick={() => router.push(`/leads/${lead.id}`)}
+                    onClick={() => {
+                      // Capture the offset at click time. The scroll listener
+                      // also records it, but doing it here guarantees the exact
+                      // position is saved even if no scroll event has fired
+                      // since the row count changed.
+                      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+                      router.push(`/leads/${lead.id}`);
+                    }}
                     className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-panel2/70"
                   >
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>

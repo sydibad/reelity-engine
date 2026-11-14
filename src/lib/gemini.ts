@@ -15,6 +15,13 @@ export interface GeminiAnalysis {
   reason: string;
   subject: string;
   email: string;
+  /**
+   * Batch only: the brief number this object claims to describe. The model is
+   * required to echo it, which is what lets us PROVE object i belongs to brief
+   * i instead of trusting array order (the old length-only check could not
+   * detect a shuffled response, and silently wrote one lead's email to another).
+   */
+  leadRef?: number;
 }
 
 const OBJECT_SCHEMA = {
@@ -40,9 +47,14 @@ const OBJECT_SCHEMA = {
       type: "STRING",
       description: "the cold email body, plain text, under 110 words",
     },
+    leadRef: {
+      type: "INTEGER",
+      description:
+        "the number n of the BRIEF this object was written for (1-based). Must match the brief the email describes.",
+    },
   },
-  required: ["qualified", "opportunity", "reason", "subject", "email"],
-  propertyOrdering: ["qualified", "opportunity", "reason", "subject", "email"],
+  required: ["qualified", "opportunity", "reason", "subject", "email", "leadRef"],
+  propertyOrdering: ["leadRef", "qualified", "opportunity", "reason", "subject", "email"],
 };
 
 const ARRAY_SCHEMA = { type: "ARRAY", items: OBJECT_SCHEMA };
@@ -70,6 +82,9 @@ function extractRetryDelayMs(text: string): number | null {
   return null;
 }
 
+/** Overridable for local testing, mirroring the other API hosts in this repo. */
+const GEMINI_BASE = (process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+
 async function geminiRequest(params: {
   apiKey: string;
   model: string;
@@ -78,7 +93,7 @@ async function geminiRequest(params: {
   maxOutputTokens: number;
 }): Promise<string> {
   const { apiKey, model, prompt, schema, maxOutputTokens } = params;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+  const url = `${GEMINI_BASE}/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -174,12 +189,17 @@ export function normalizeAnalysis(raw: unknown): GeminiAnalysis {
     throw new Error("Model failed to generate the email body. It returned an empty string.");
   }
 
+  const refRaw = p?.leadRef ?? p?.lead_ref ?? p?.brief;
+  const leadRef =
+    refRaw === undefined || refRaw === null || refRaw === "" ? undefined : Number(refRaw);
+
   return {
     qualified,
     opportunity: String(p?.opportunity ?? p?.growth_opportunity ?? "").trim(),
     reason: String(p?.reason ?? p?.evidence ?? "").trim(),
     subject,
     email,
+    ...(Number.isFinite(leadRef) ? { leadRef: leadRef as number } : {}),
   };
 }
 
@@ -209,14 +229,22 @@ export async function analyzeBatch(params: {
   apiKey: string;
   model: string;
   prompts: string[];
+  /**
+   * The channel each brief describes, in brief order. Optional, but strongly
+   * recommended: it enables a content-level check that catches a model which
+   * echoes the correct leadRef yet writes another lead's details into the
+   * email. That is the contamination users actually saw.
+   */
+  leadNames?: string[];
 }): Promise<GeminiAnalysis[]> {
   const { prompts } = params;
   const envelope =
     `You will receive ${prompts.length} prospect briefs, delimited by "=== BRIEF n ===".\n` +
     `Process each brief COMPLETELY INDEPENDENTLY, applying the instructions inside that brief only to that brief's data.\n` +
     `Return a JSON array with EXACTLY ${prompts.length} objects, in the same order as the briefs (brief 1 → element 1).\n` +
-    `Each object: {"qualified": boolean, "opportunity": string, "reason": string, "subject": string, "email": string}.\n` +
-    `Never merge briefs. Never skip a brief. Never add commentary.\n\n`;
+    `Each object: {"leadRef": integer, "qualified": boolean, "opportunity": string, "reason": string, "subject": string, "email": string}.\n` +
+    `leadRef MUST be the number n of the brief that object was written for. This is how the caller verifies alignment.\n` +
+    `Never merge briefs. Never skip a brief. Never add commentary. Never reuse one brief's details in another brief's email.\n\n`;
 
   const full =
     envelope +
@@ -244,7 +272,80 @@ export async function analyzeBatch(params: {
       `Gemini batch alignment mismatch (expected ${prompts.length}, got ${parsed.length})`
     );
   }
-  return parsed.map(normalizeAnalysis);
+
+  const analyses = parsed.map(normalizeAnalysis);
+
+  // ---- ALIGNMENT VERIFICATION (v1.5) ------------------------------------
+  //
+  // A matching array length proves nothing about ORDER. When the model returns
+  // brief 3's email in slot 1, the old code accepted it and wrote that email
+  // onto the wrong lead — which is exactly the cross-lead contamination users
+  // saw. leadRef lets us detect it instead of shipping it.
+  //
+  // If every object carries a usable leadRef we sort by it and verify the set
+  // is exactly 1..N — a complete, duplicate-free permutation. If the model
+  // omits leadRef entirely we cannot verify, so we refuse the batch and let
+  // the caller fall back to one-lead-per-request (which cannot misalign).
+  const refs = analyses.map((a) => a.leadRef);
+  const allRefsPresent = refs.every((r) => typeof r === "number" && Number.isInteger(r));
+
+  if (!allRefsPresent) {
+    throw new Error(
+      "Gemini batch returned no leadRef — alignment cannot be verified, so the batch was rejected " +
+        "rather than risk writing one lead's email onto another."
+    );
+  }
+
+  const expected = Array.from({ length: prompts.length }, (_, i) => i + 1);
+  const seen = [...(refs as number[])].sort((a, b) => a - b);
+  const isPermutation =
+    seen.length === expected.length && seen.every((r, i) => r === expected[i]);
+
+  if (!isPermutation) {
+    throw new Error(
+      `Gemini batch leadRef set was [${seen.join(", ")}], expected [${expected.join(
+        ", "
+      )}] — briefs were merged, duplicated or skipped, so the batch was rejected.`
+    );
+  }
+
+  // Correctly labelled but possibly out of order → trust the label, not the slot.
+  const aligned = analyses
+    .slice()
+    .sort((a, b) => (a.leadRef as number) - (b.leadRef as number));
+
+  // ---- CONTENT-LEVEL CROSS-CONTAMINATION CHECK --------------------------
+  //
+  // leadRef guards ORDER, but a model can still return a correctly-numbered
+  // object whose body was written from a neighbouring brief. Each channel name
+  // is distinct, so if brief i's copy mentions brief j's channel, the copy is
+  // contaminated. Refuse the whole batch; the caller then regenerates one lead
+  // per request, where mixing briefs is structurally impossible.
+  const names = (params.leadNames ?? []).map((n) => (n ?? "").toLowerCase().replace(/\s+/g, " ").trim());
+  if (names.length === aligned.length) {
+    for (let i = 0; i < aligned.length; i++) {
+      const own = names[i];
+      if (!own || own.length < 4) continue;
+      const haystack = [aligned[i].subject, aligned[i].email, aligned[i].opportunity, aligned[i].reason]
+        .join(" ")
+        .toLowerCase();
+
+      for (let j = 0; j < names.length; j++) {
+        if (j === i) continue;
+        const other = names[j];
+        // Only distinctive, non-overlapping names can prove contamination.
+        if (!other || other.length < 5 || other === own || own.includes(other)) continue;
+        if (haystack.includes(other)) {
+          throw new Error(
+            `Gemini batch contamination: the email written for "${params.leadNames?.[i]}" ` +
+              `contains details belonging to "${params.leadNames?.[j]}". Batch rejected.`
+          );
+        }
+      }
+    }
+  }
+
+  return aligned;
 }
 
 /** Which generateContent-capable models does this key actually have? */

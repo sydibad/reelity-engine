@@ -343,9 +343,9 @@ export async function replaceSheetValues(params: {
   await sheetsFetch(
     `${API}/${encodeURIComponent(params.spreadsheetId)}/values/${encodeURIComponent(
       a1Range(params.tab, "A1")
-    )}?valueInputOption=RAW&majorDimension=ROWS`,
+    )}?valueInputOption=RAW`,
     token,
-    { method: "PUT", body: { values: params.values } }
+    { method: "PUT", body: { majorDimension: "ROWS", values: params.values } }
   );
 }
 
@@ -364,9 +364,9 @@ export async function appendSheetValues(params: {
   const data = (await sheetsFetch(
     `${API}/${encodeURIComponent(params.spreadsheetId)}/values/${encodeURIComponent(
       a1Range(params.tab, "A1")
-    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS&majorDimension=ROWS`,
+    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     token,
-    { method: "POST", body: { values: params.values } }
+    { method: "POST", body: { majorDimension: "ROWS", values: params.values } }
   )) as { updates?: { updatedRows?: number } };
   return data.updates?.updatedRows ?? params.values.length;
 }
