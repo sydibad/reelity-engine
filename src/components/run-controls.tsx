@@ -164,7 +164,7 @@ export function RunControls({
             <div
               key={stage.id}
               className={cx(
-                "relative border-r border-line p-4 last:border-r-0 max-xl:border-b max-xl:[&:nth-child(2n)]:border-r-0",
+                "relative border-r border-white/[0.07] p-4 last:border-r-0 max-xl:border-b max-xl:[&:nth-child(2n)]:border-r-0",
                 i === 0 && "max-xl:border-l-0"
               )}
             >
@@ -220,7 +220,7 @@ export function RunControls({
       </div>
 
       {/* full pipeline bar */}
-      <div className="border-t border-line">
+      <div className="border-t border-white/[0.07]">
         {running ? (
           <div className="px-4 py-3">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em]">

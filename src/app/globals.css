@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @theme {
+  /* Surfaces. Panel colours are the *opaque* equivalents of the glass layers,
+     so anything that needs a solid fill (charts, inputs) still matches. */
   --color-void: #08090b;
   --color-panel: #0e1013;
   --color-panel2: #14171b;
@@ -14,21 +16,51 @@
   --color-danger: #f87171;
   --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
+  /* Radius scale (v1.6 "liquid glass"). One scale so every surface agrees. */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
 }
 
 :root {
   --color-accent-rgb: 255, 77, 46;
   --base-font-size: 14px;
-  --radius: 0px;
+  /* Kept for backwards compatibility with inline `var(--radius)` users; the
+     liquid-glass look defaults to the small scale step. */
+  --radius: 10px;
+
+  /* ---- glass surface system ---- */
+  /* Fill of a raised surface. Raised enough to read as a pane of glass sitting
+     *above* the page, not a cut-out in it. */
+  --glass-bg: rgba(255, 255, 255, 0.055);
+  /* Nested / inset surfaces. */
+  --glass-bg-2: rgba(255, 255, 255, 0.035);
+  /* The 1px "lit edge": bright at the top, fading down, like real glass. */
+  --glass-edge: rgba(255, 255, 255, 0.22);
+  --glass-edge-soft: rgba(255, 255, 255, 0.09);
+  /* Inner top highlight, simulating light catching the bevel. */
+  --glass-inner: rgba(255, 255, 255, 0.07);
+  /* Ambient depth. Deliberately subtle — premium reads as restraint. */
+  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+    0 10px 30px -12px rgba(0, 0, 0, 0.75);
+  --glass-blur: 16px;
 }
 
 html {
-  background: var(--color-void);
+  background: #0a0c10;
   color-scheme: dark;
 }
 
 body {
-  background: var(--color-void);
+  /* Slightly lifted from the old #08090b so glass surfaces can read as
+     *lighter* than the page. On pure black every translucent fill looks like a
+     hole instead of a raised pane — that was the difference between this and
+     a convincing glass UI. */
+  background: #0a0c10;
   color: #e8eaec;
   font-family: var(--font-display);
   font-size: var(--base-font-size);
@@ -55,6 +87,160 @@ body {
 }
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* ---------- ambient backdrop (v1.6 "liquid glass") ----------
+   The old style was flat #08090b with a noise layer. Glass needs something
+   *behind* it to refract, otherwise "transparent panels" just look grey and
+   cheap. This paints one very low-contrast aurora: a warm accent bloom top-left
+   and a cool teal counterweight bottom-right. Alpha values are intentionally
+   tiny (0.05-0.10) — the premium effect comes from the glass edges, not from
+   saturated colour. `--ambient-opacity` lets Customize dial the whole thing
+   down to zero for anyone who prefers the flat look. */
+.ambient-aurora {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--ambient-opacity, 1);
+  transition: opacity 400ms ease;
+  background:
+    radial-gradient(
+      58rem 40rem at 6% -8%,
+      rgba(var(--color-accent-rgb), 0.45),
+      transparent 58%
+    ),
+    radial-gradient(
+      54rem 34rem at 98% 2%,
+      rgba(56, 189, 248, 0.22),
+      transparent 60%
+    ),
+    radial-gradient(
+      46rem 36rem at 74% 104%,
+      rgba(163, 230, 53, 0.14),
+      transparent 58%
+    ),
+    /* A faint cool wash across the whole canvas keeps the glass from sitting
+       on pure black, which is what makes it look like real material. */
+    radial-gradient(
+      80rem 60rem at 50% 40%,
+      rgba(120, 140, 180, 0.09),
+      transparent 72%
+    );
+}
+
+/* A faint vignette so the aurora does not wash out the page edges. */
+.ambient-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    130% 100% at 50% 0%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.42) 100%
+  );
+}
+
+/* ---------- glass surfaces ---------- */
+
+/* Raised surface: a panel, card or table shell. */
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-edge-soft);
+  border-radius: var(--glass-radius, var(--radius-lg));
+  box-shadow:
+    /* light catching the top bevel */
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    /* the pane's own drop shadow */
+    0 12px 32px -14px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(var(--glass-blur)) saturate(125%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(125%);
+  /* Isolate the blur so children compositing (charts, canvases) behave. */
+  position: relative;
+}
+
+/* The "lit top edge". Drawn as a pseudo-element so it can fade across the
+   width, which a plain border cannot do. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    var(--glass-edge),
+    transparent 34%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Nested / inset surface (rows, sub-panels, inputs). No blur: nesting blurs
+   gets expensive and looks muddy. */
+.glass-2 {
+  background: var(--glass-bg-2);
+  border: 1px solid var(--glass-edge-soft);
+  border-radius: calc(var(--glass-radius, var(--radius-md)) - 3px);
+}
+
+/* A gentle sheen along the top of a card, as if lit from above. */
+.glass-sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.16),
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* Pill: fully rounded interactive element (buttons, chips, tabs). */
+.glass-pill {
+  border-radius: var(--radius-pill);
+}
+
+/* Accent-tinted glass, for the selected/active state. */
+.glass-accent {
+  background: rgba(var(--color-accent-rgb), 0.10);
+  border-color: rgba(var(--color-accent-rgb), 0.35);
+}
+
+/* Hover lift for interactive glass. */
+.glass-hover {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+.glass-hover:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Frosted bar that floats over content (sticky headers, bulk action bar). */
+.glass-bar {
+  background: rgba(12, 14, 18, 0.62);
+  border: 1px solid var(--glass-edge-soft);
+  border-radius: var(--glass-radius, var(--radius-md));
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  box-shadow: 0 12px 40px -18px rgba(0, 0, 0, 0.9);
 }
 
 /* ---------- textures (SVG textures only, no gradients) ---------- */
@@ -109,6 +295,25 @@ body {
 }
 
 /* ---------- form controls ---------- */
+
+/* v1.6: inputs are inset glass rather than flat black wells. Done with a
+   class + element selectors so the ~40 existing call sites keep their layout
+   utilities and only the surface treatment changes here. */
+.field-glass,
+input.border.bg-void,
+textarea.border.bg-void,
+select.border.bg-void {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-radius: 10px !important;
+}
+.field-glass:focus,
+input.border.bg-void:focus,
+textarea.border.bg-void:focus,
+select.border.bg-void:focus {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
 input, textarea, select {
   outline: none;
 }

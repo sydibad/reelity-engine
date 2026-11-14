@@ -19,14 +19,17 @@ export interface ThemeConfig {
   fontSize: "small" | "default" | "large";
   borderRadius: "sharp" | "subtle" | "rounded";
   showNoise: boolean;
+  /** Strength of the ambient colour behind the glass. */
+  ambient: "off" | "subtle" | "strong";
 }
 
 export const DEFAULT_THEME: ThemeConfig = {
   accent: "#ff4d2e",
   sidebarDensity: "default",
   fontSize: "default",
-  borderRadius: "sharp",
+  borderRadius: "subtle",
   showNoise: true,
+  ambient: "subtle",
 };
 
 export const ACCENT_PRESETS: Array<{ name: string; hex: string }> = [
@@ -91,9 +94,27 @@ function applyTheme(cfg: ThemeConfig) {
   const fs = { small: "13px", default: "14px", large: "15px" }[cfg.fontSize];
   root.style.setProperty("--base-font-size", fs);
 
-  // Border radius
-  const br = { sharp: "0px", subtle: "4px", rounded: "8px" }[cfg.borderRadius];
-  root.style.setProperty("--radius", br);
+  // Border radius — drives the whole glass scale, not just `--radius`, so the
+  // Customize control still has a visible effect on every surface. "sharp"
+  // intentionally keeps the glass *material* (fill, edge, shadow, blur) and
+  // only squares the corners; it does not revert to the old flat look.
+  const scale = {
+    sharp: { xs: "2px", sm: "3px", md: "4px", lg: "6px", xl: "8px" },
+    subtle: { xs: "6px", sm: "10px", md: "14px", lg: "18px", xl: "24px" },
+    rounded: { xs: "10px", sm: "14px", md: "20px", lg: "26px", xl: "34px" },
+  }[cfg.borderRadius];
+  root.style.setProperty("--radius", scale.sm);
+  root.style.setProperty("--glass-radius", scale.lg);
+  root.style.setProperty("--radius-xs", scale.xs);
+  root.style.setProperty("--radius-sm", scale.sm);
+  root.style.setProperty("--radius-md", scale.md);
+  root.style.setProperty("--radius-lg", scale.lg);
+  root.style.setProperty("--radius-xl", scale.xl);
+
+  // Ambient glow strength. Multiplies the aurora's alpha, so "off" removes the
+  // colour wash entirely and leaves the flat backdrop.
+  const amb = { off: "0", subtle: "1", strong: "1.7" }[cfg.ambient];
+  root.style.setProperty("--ambient-opacity", amb);
 
   // Noise overlay
   const noise = document.querySelector(".noise-overlay") as HTMLElement | null;

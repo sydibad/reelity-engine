@@ -55,5 +55,7 @@ export function tagChipStyle(tag: string, map: TagColorMap): React.CSSProperties
     color,
     borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
     backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`,
+    // Chips are pills in v1.6 so they match the rest of the glass language.
+    borderRadius: "999px",
   };
 }

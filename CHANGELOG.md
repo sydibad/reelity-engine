@@ -9,6 +9,71 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-14 (v1.6)
+
+### Changed — "liquid glass" visual system
+- **Every page now uses one frosted-glass surface language** instead of flat bordered boxes:
+  translucent fills, a lit top edge, soft ambient shadows and rounded corners. Panels, metric
+  cards, tables, forms, buttons, pills, toggles and progress bars all share it.
+- **Ambient backdrop.** Glass needs something behind it to refract, so a very low-contrast
+  aurora (warm accent bloom top-left, cool counterweight top-right) now sits behind the
+  interface. The page base was lifted from `#08090b` to `#0a0c10` so panels read as *raised*
+  rather than as holes — that contrast is what makes glass look like material.
+- **Centralised, so it stays consistent.** `Panel`, `PanelHeader`, `Btn`, `StatusPill`,
+  `Toggle`, `ProgressBar` and the new `PageHeader` carry the styling; ~55 inline panels were
+  migrated to the same classes. Sidebar, seg-controls, filter tabs, bulk action bar, charts
+  and the public unsubscribe page all follow.
+- **Colour discipline kept.** No new hues. Still one accent, graphite surfaces and the existing
+  status colours; the "premium" comes from edges and depth, not saturation.
+
+### Added
+- `Customize → Ambient glow` — **Off / Subtle / Strong**. Off gives the plain flat backdrop for
+  anyone who prefers the previous look.
+- `Customize → Corner style` now drives the whole glass radius scale (6px / 18px / 26px at the
+  panel level). It changes corners only; the glass material stays either way.
+
+### Fixed
+- **Toggle switches rendered as two overlapping dots.** In a flex row the fixed 36px width was
+  being shrunk to ~12px (`flex-shrink: 1`), so the thumb overflowed the track. Added `shrink-0`;
+  the switch now renders as a proper pill.
+- **Scroll restore still failed at deep offsets** (the v1.5 fix only held near the top). The
+  scroll listener treated the restore's *own* scroll event as a user takeover, cancelled the
+  restore and wrote `0` over the saved offset. Scroll events are now ignored while a restore
+  runs; only a real input gesture (wheel / touch / key) hands control back. Verified 5/5 depths
+  (0/25/50/75/95%) restore exactly, and a mid-restore wheel scroll is respected.
+
+---
+
+## [Unreleased] — 2026-11-14 (v1.5)
+
+### Fixed
+- **A generated email could contain another lead's details.** Confirmed and reproduced: when
+  several prospects were batched into one Gemini request, the code checked only that the
+  response was the right *length* — never that object *i* actually described brief *i*. A
+  shuffled or cross-written response therefore passed validation and was written onto the wrong
+  leads. Fixed on three levels:
+  - the batch prompt now requires a `leadRef` (the brief number) on every object, and the
+    schema enforces it;
+  - results are verified to be a complete, duplicate-free 1…N permutation and are sorted by
+    `leadRef`, so a misordered-but-correctly-labelled response is repaired instead of trusted;
+  - a content check rejects the batch when one lead's copy names a *different* lead's channel,
+    which catches a model that echoes the right number but writes the wrong copy.
+  A rejected batch falls back to one request per lead, where mixing briefs is impossible.
+  The reason is written to the activity log.
+- **Sheet sync failed with `Unknown name "majorDimension": Cannot bind query parameter`.**
+  `majorDimension` was in the query string of `values.update` and `values.append`, where Google
+  does not accept it; it belongs in the request body. Both calls corrected. Reproduced exactly
+  against a faithful mock before fixing, and the full three-tab sync now completes.
+- **Scroll position still not restored** when returning from a lead page. Two causes: the
+  previous retry loop gave up after ~2 s and then *saved the current position (0) over the
+  stored one*, destroying the offset; and Next.js can reset scroll on a frame **after** the
+  last restore attempt, so a restored position was silently undone. Restoration now runs
+  through `src/lib/scroll-restore.ts`, which re-asserts the offset every frame until it holds
+  across several consecutive frames, keeps the saved value on failure, and stops immediately
+  if the user scrolls themselves. The offset is also captured at click time.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.4)
 
 ### Changed

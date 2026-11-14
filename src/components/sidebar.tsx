@@ -77,15 +77,15 @@ export function Sidebar() {
   );
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-line bg-panel/70 backdrop-blur">
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-white/[0.06] bg-[rgba(10,12,15,0.55)] backdrop-blur-xl">
       {/* Brand */}
-      <Link href="/" className="flex items-center gap-3 border-b border-line px-5 py-5 transition-opacity hover:opacity-80">
+      <Link href="/" className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 transition-opacity hover:opacity-80">
         <div
-          className="flex h-9 w-9 items-center justify-center border"
+          className="flex h-9 w-9 items-center justify-center border shadow-[0_6px_18px_-8px_rgba(var(--color-accent-rgb),0.9)]"
           style={{
             borderColor: "rgba(var(--color-accent-rgb), 0.6)",
             background: "var(--color-accent)",
-            borderRadius: "var(--radius)",
+            borderRadius: "var(--radius-sm)",
           }}
         >
           <Play className="h-4 w-4 fill-void text-void" />
@@ -112,10 +112,10 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className={`group mb-0.5 flex items-center gap-3 border px-3 ${navPy} text-[13px] transition-all duration-150 ${
+              className={`group mb-1 flex items-center gap-3 border px-3 ${navPy} text-[13px] transition-all duration-150 ${
                 active
-                  ? "border-line2 bg-panel2 text-white"
-                  : "border-transparent text-zinc-500 hover:bg-panel2/60 hover:text-zinc-200"
+                  ? "border-accent/30 bg-accent/10 text-white shadow-[0_6px_18px_-12px_rgba(var(--color-accent-rgb),0.9)]"
+                  : "border-transparent text-zinc-500 hover:border-white/[0.06] hover:bg-white/[0.04] hover:text-zinc-200"
               }`}
               style={{ borderRadius: "var(--radius, 0)" }}
             >
@@ -139,7 +139,7 @@ export function Sidebar() {
       </nav>
 
       {/* Integrations */}
-      <div className="border-t border-line px-5 py-4">
+      <div className="border-t border-white/[0.07] px-5 py-4">
         <div className={`${sectionGap} font-mono text-[9px] tracking-[0.3em] text-zinc-600`}>
           CONNECTIONS
         </div>
@@ -173,7 +173,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <div className="border-t border-line px-5 py-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">
+      <div className="border-t border-white/[0.07] px-5 py-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">
         LOCAL · v1.0 · NO CAPTCHA HARMED
       </div>
     </aside>
