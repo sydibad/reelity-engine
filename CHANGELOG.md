@@ -9,6 +9,17 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-14 (v1.7)
+
+### Fixed — KPI dashboard analytics
+- Niche reply-rate bars now use an absolute 0–100% scale, so each bar matches the displayed percentage rather than the highest rate in the current sample.
+- Added a **Sent by niche** volume chart alongside reply rates.
+- Fixed the daily sending trend chart: its columns now have a resolved height so the percentage-height bars render visibly.
+- Kept each daily trend total adjacent to its label instead of spreading each pair across a wide grid cell.
+- Added a **Today** date-range preset for the current calendar day.
+
+---
+
 ## [Unreleased] — 2026-11-14 (v1.6)
 
 ### Changed — "liquid glass" visual system

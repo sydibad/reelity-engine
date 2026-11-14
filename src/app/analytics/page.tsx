@@ -228,10 +228,13 @@ export default function AnalyticsPage() {
   const links = data?.links ?? [];
   const trend = data?.dailyTrend ?? [];
 
-  const maxNicheRate = Math.max(1, ...niches.map((n) => n.replyRate));
+  // Niche bars are absolute against 100%, not scaled to the best performer:
+  // a 50% niche must read as half a bar, not a full one.
+  const maxNicheSent = Math.max(1, ...niches.map((n) => n.sent));
   const maxSent = Math.max(1, ...trend.map((d) => d.sent));
 
   const PRESETS = [
+    { id: "today", label: "Today" },
     { id: "24h", label: "24h" },
     { id: "7d", label: "7d" },
     { id: "30d", label: "30d" },
@@ -505,7 +508,7 @@ export default function AnalyticsPage() {
           </Panel>
 
           <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
-            {/* By Niche — REPLY RATE */}
+            {/* By Niche — REPLY RATE + SEND VOLUME */}
             <Panel>
               <PanelHeader
                 title="Reply rate by niche"
@@ -525,22 +528,68 @@ export default function AnalyticsPage() {
                         <span className="font-semibold text-white">{n.replyRate.toFixed(1)}%</span>
                         <span className="text-zinc-600">
                           {" "}
-                          · {n.replied}/{n.sent} sent
+                          · {n.replied} of {n.sent} sent
                         </span>
                       </span>
                     </div>
+                    {/* Absolute scale: 100% = the full track. */}
                     <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.07]">
                       <div
-                        className="h-full transition-all duration-500"
+                        className="h-full rounded-full transition-all duration-500"
                         style={{
-                          width: `${(n.replyRate / maxNicheRate) * 100}%`,
+                          width: `${Math.min(100, n.replyRate)}%`,
                           background: "var(--color-accent)",
                         }}
                       />
                     </div>
                   </div>
                 ))}
+                {niches.length > 0 && (
+                  <div className="mt-1 flex justify-between font-mono text-[8px] text-zinc-700">
+                    <span>0%</span>
+                    <span>reply rate · full bar = 100%</span>
+                    <span>100%</span>
+                  </div>
+                )}
               </div>
+
+              {/* Sent by niche — volume, which reply rate alone hides */}
+              {niches.length > 0 && (
+                <div className="border-t border-white/[0.06] p-4">
+                  <div className="mb-3 flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.2em] text-zinc-500">
+                    <span>Sent by niche</span>
+                    <span className="tnum text-zinc-600">{f.sent} total</span>
+                  </div>
+                  <div className="flex items-end gap-2" style={{ height: "96px" }}>
+                    {[...niches]
+                      .sort((a, b) => b.sent - a.sent)
+                      .map((n) => {
+                        const pctOfTotal = f.sent > 0 ? (n.sent / f.sent) * 100 : 0;
+                        // Height relative to the busiest niche (volume read), but the
+                        // tooltip and share always show the absolute truth.
+                        const h = Math.max(4, (n.sent / maxNicheSent) * 100);
+                        return (
+                          <div
+                            key={n.niche}
+                            className="group relative flex h-full flex-1 flex-col justify-end"
+                            title={`${n.niche}: ${n.sent} sent (${pctOfTotal.toFixed(0)}% of all sends) · ${n.replied} replied · ${n.replyRate.toFixed(1)}% reply rate`}
+                          >
+                            <div className="mb-1 text-center font-mono text-[9px] font-semibold text-zinc-300">
+                              {n.sent}
+                            </div>
+                            <div
+                              className="w-full rounded-t-[5px] bg-white/[0.13] transition-all duration-500"
+                              style={{ height: `${h}%` }}
+                            />
+                            <div className="mt-1.5 truncate text-center font-mono text-[8px] text-zinc-600">
+                              {n.niche}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
             </Panel>
 
             {/* A/B Variants */}
@@ -691,7 +740,7 @@ export default function AnalyticsPage() {
                     return (
                       <div
                         key={d.day}
-                        className="group relative flex-1"
+                        className="group relative h-full flex-1"
                         title={`${d.day}: ${d.sent} sent, ${d.replied} replied, ${d.bounced} bounced, ${d.possibleOpens} possible opens`}
                       >
                         <div
@@ -729,20 +778,20 @@ export default function AnalyticsPage() {
                   </div>
                 )}
                 {trend.length > 0 && (
-                  <div className="mt-3 grid grid-cols-3 gap-3 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
-                    <div className="flex items-center justify-between">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
+                    <div className="flex items-baseline gap-2">
                       <span className="text-zinc-600">Sent</span>
                       <span className="tnum text-zinc-200">
                         {trend.reduce((a, d) => a + d.sent, 0)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-baseline gap-2">
                       <span className="text-zinc-600">Replied</span>
                       <span className="tnum text-signal">
                         {trend.reduce((a, d) => a + d.replied, 0)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-baseline gap-2">
                       <span className="text-zinc-600">Possible opens</span>
                       <span className="tnum text-warn">
                         {trend.reduce((a, d) => a + d.possibleOpens, 0)}
