@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { discoveryRuns, leads } from "@/db/schema";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   fetchChannelsByIds,
   fetchVideosByIds,
@@ -141,7 +141,9 @@ export function normalizeDiscoveryConfig(raw: unknown): DiscoveryConfig {
     relevanceLanguage: /^[A-Za-z-]{2,10}$/.test(String(x.relevanceLanguage ?? ""))
       ? String(x.relevanceLanguage)
       : "",
-    uniqueChannels: x.uniqueChannels !== false,
+    // Keep a single lead per channel across all sources; older saved false values
+    // are normalized to true so scraper imports and discovery cannot diverge.
+    uniqueChannels: true,
     scheduleEnabled: x.scheduleEnabled === true,
   };
 }
@@ -295,10 +297,6 @@ export async function runDiscovery(
     const bestByChannel = new Map<string, RecentVideo>();
     for (const video of videoEligible) {
       if (!video.channelId) continue;
-      if (!cfg.uniqueChannels) {
-        bestByChannel.set(`${video.channelId}:${video.videoId}`, video);
-        continue;
-      }
       const prev = bestByChannel.get(video.channelId);
       if (!prev || candidateScore(video) > candidateScore(prev)) {
         bestByChannel.set(video.channelId, video);
@@ -402,47 +400,75 @@ export async function runDiscovery(
     if (importable.length > 0) {
       for (let i = 0; i < importable.length; i += 100) {
         const chunk = importable.slice(i, i + 100);
-        const inserted = await db
-          .insert(leads)
-          .values(
-            chunk.map(({ video, channel, query }) => {
-              const email = extractPublicEmail(
-                `${channel.description}\n${video.description}`
-              );
-              return {
-                videoUrl: video.url,
-                videoId: video.videoId,
-                channelId: channel.channelId,
-                channelUrl: channel.channelUrl,
-                channelName: channel.name,
-                channelThumbnail: channel.thumbnail,
-                channelDescription: channel.description.slice(0, 4000),
-                channelPublishedAt: channel.publishedAt,
-                channelCountry: channel.country,
-                subscribers: channel.subscribers,
-                totalViews: channel.totalViews,
-                videoCount: channel.videoCount,
-                email,
-                emailSource: email ? "description" : null,
-                sourceBatch: `youtube-search:${query}`,
-                sourceVideoTitle: video.title,
-                sourceVideoViews: video.views,
-                topVideoTitle: video.title,
-                topVideoViews: video.views,
-                performanceSummary:
-                  `Discovered via YouTube search "${query}" · qualifying video ` +
-                  `"${video.title}" · ${video.views} views · ${video.likes} likes · ` +
-                  `${video.comments} comments`,
-                status: "new",
-              };
-            })
-          )
-          .onConflictDoNothing()
-          .returning({
-            id: leads.id,
-            videoId: leads.videoId,
-            channelName: leads.channelName,
+        const inserted = await db.transaction(async (tx) => {
+          // Use the same lock as manual scraper imports so Discovery and imports
+          // cannot both pass a stale channel/email duplicate check concurrently.
+          await tx.execute(sql`select pg_advisory_xact_lock(48392017)`);
+          const emails = chunk
+            .map(({ channel, video }) => extractPublicEmail(`${channel.description}\n${video.description}`))
+            .filter((email): email is string => Boolean(email))
+            .map((email) => email.toLowerCase());
+          const existing = await tx
+            .select({ channelId: leads.channelId, videoId: leads.videoId, email: leads.email })
+            .from(leads)
+            .where(or(
+              inArray(leads.channelId, chunk.map((c) => c.channel.channelId)),
+              inArray(leads.videoId, chunk.map((c) => c.video.videoId)),
+              ...(emails.length ? [inArray(sql`lower(${leads.email})`, emails)] : [])
+            ));
+          const knownChannels = new Set(existing.map((r) => r.channelId).filter(Boolean));
+          const knownVideos = new Set(existing.map((r) => r.videoId).filter(Boolean));
+          const knownEmails = new Set(existing.map((r) => r.email?.trim().toLowerCase()).filter(Boolean));
+          const claimedEmails = new Set(knownEmails);
+          const insertable = chunk.filter(({ video, channel }) => {
+            const email = extractPublicEmail(`${channel.description}\n${video.description}`)?.toLowerCase();
+            const duplicate = knownChannels.has(channel.channelId) ||
+              knownVideos.has(video.videoId) ||
+              Boolean(email && claimedEmails.has(email));
+            if (duplicate) result.duplicates++;
+            else if (email) claimedEmails.add(email);
+            return !duplicate;
           });
+          const rows = insertable.length
+            ? await tx.insert(leads).values(
+                insertable.map(({ video, channel, query }) => {
+                  const email = extractPublicEmail(`${channel.description}\n${video.description}`);
+                  return {
+                    videoUrl: video.url,
+                    videoId: video.videoId,
+                    channelId: channel.channelId,
+                    channelUrl: channel.channelUrl,
+                    channelName: channel.name,
+                    channelThumbnail: channel.thumbnail,
+                    channelDescription: channel.description.slice(0, 4000),
+                    channelPublishedAt: channel.publishedAt,
+                    channelCountry: channel.country,
+                    subscribers: channel.subscribers,
+                    totalViews: channel.totalViews,
+                    videoCount: channel.videoCount,
+                    email,
+                    emailSource: email ? "description" : null,
+                    sourceBatch: `youtube-search:${query}`,
+                    sourceVideoTitle: video.title,
+                    sourceVideoViews: video.views,
+                    topVideoTitle: video.title,
+                    topVideoViews: video.views,
+                    performanceSummary:
+                      `Discovered via YouTube search "${query}" · qualifying video ` +
+                      `"${video.title}" · ${video.views} views · ${video.likes} likes · ` +
+                      `${video.comments} comments`,
+                    status: "new",
+                  };
+                })
+              ).onConflictDoNothing().returning({
+                id: leads.id,
+                videoId: leads.videoId,
+                channelName: leads.channelName,
+              })
+            : [];
+          result.duplicates += insertable.length - rows.length;
+          return rows;
+        });
 
         if (inserted.length > 0) scheduleSheetSync();
 

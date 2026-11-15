@@ -731,6 +731,22 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.8 — Scraper imports, country exclusions, and channel uniqueness
+
+| Check | Result |
+|---|---|
+| Import channel URLs | Added channel ID, `@handle`, and `/user/` URL parsing; channel metadata is resolved through the configured YouTube Data API key. The imported row is queued with its channel ID so normal research chooses the latest public upload |
+| Import video URLs | Resolve video-to-channel identity and country before inserting, so cross-scraper duplicates and excluded countries are checked at import time |
+| Duplicate prevention | Import batches and Discovery dedupe by channel ID, video ID, and normalized email (including repeated input lines); both recheck under the same PostgreSQL advisory transaction lock before insert; inserts ignore database uniqueness conflicts |
+| One lead per channel | Discovery always retains the strongest candidate per channel; saved configurations with `uniqueChannels: false` are normalized to true. Verified `leads_channel_id_unique` creates a partial unique channel-ID index on a clean database; existing conflicting groups do not block startup |
+| Country exclusions | Both import types check the Discovery `excludeCountries` setting against resolved channel country and skip matches before insert |
+| Channel-only research | A channel URL import enters the normal research queue; the channel's latest public upload supplies its source video |
+| Typecheck and production build | `npx tsc --noEmit` and `npm run build` clean |
+| Mocked import integration | Repeated channel URL imported once; a later video-URL import for that channel reported 1 duplicate and inserted none; a PK channel was skipped by the configured `PK` exclusion list |
+| API key guard | Import request without the YouTube Data API key returned HTTP 400 with a setup message |
+
+---
+
 ### v1.7 — KPI dashboard corrections
 
 | Check | Result |

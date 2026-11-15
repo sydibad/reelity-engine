@@ -140,12 +140,12 @@ export async function runResearch(opts: {
 
   for (const lead of batch) {
     try {
-      const videoId = lead.videoId ?? parseVideoId(lead.videoUrl);
-      if (!videoId) throw new Error("Could not parse a YouTube video ID from the URL.");
+      let videoId = lead.videoId ?? parseVideoId(lead.videoUrl);
 
-      // Sheet imports may only know the video ID; native discovery already
-      // knows the channel ID, so avoid an unnecessary videos.list call.
-      const channelId = lead.channelId || (await fetchVideoSeed(videoId, apiKey)).channelId;
+      // Channel-URL imports already have a channel ID, but no qualifying video.
+      // Video-based sheet imports still resolve their channel with videos.list.
+      const channelId = lead.channelId || (videoId ? (await fetchVideoSeed(videoId, apiKey)).channelId : null);
+      if (!channelId) throw new Error("Could not resolve a YouTube channel from this lead.");
 
       // Channel-level cache: if another lead already researched this channel,
       // clone the data instead of burning API quota.
@@ -189,7 +189,8 @@ export async function runResearch(opts: {
         await db
           .update(leads)
           .set({
-            videoId,
+            videoId: videoId ?? sibling.videoId,
+            videoUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : sibling.videoUrl,
             channelId,
             channelUrl: sibling.channelUrl,
             channelName: sibling.channelName,
@@ -229,6 +230,10 @@ export async function runResearch(opts: {
       const channel = await fetchChannel(channelId, apiKey);
       if (!channel.uploadsPlaylistId) throw new Error("Channel has no public uploads playlist.");
       const recent = await fetchRecentVideos(channel.uploadsPlaylistId, apiKey, 20);
+      if (!videoId) {
+        videoId = recent[0]?.videoId ?? null;
+        if (!videoId) throw new Error("This channel has no public videos to use for lead processing.");
+      }
       const m = computeMetrics(recent);
 
       await db.delete(leadVideos).where(eq(leadVideos.leadId, lead.id));
@@ -254,6 +259,7 @@ export async function runResearch(opts: {
         .update(leads)
         .set({
           videoId,
+          videoUrl: `https://www.youtube.com/watch?v=${videoId}`,
           channelId,
           channelUrl: channel.channelUrl,
           channelName: channel.name,
@@ -878,6 +884,7 @@ async function lookupThreadId(messageId: string): Promise<string | null> {
 export function parseImportText(text: string): {
   candidates: Array<{ videoUrl: string; videoId: string; email: string | null }>;
   invalid: number;
+  duplicates: number;
 } {
   const invalidLines = 0;
   const urlRe = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/[^\s,"]+|youtu\.be\/[^\s,"]+)/i;
@@ -886,6 +893,7 @@ export function parseImportText(text: string): {
   const seen = new Set<string>();
   const candidates: Array<{ videoUrl: string; videoId: string; email: string | null }> = [];
   let invalid = invalidLines;
+  let duplicates = 0;
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -900,7 +908,10 @@ export function parseImportText(text: string): {
       if (!/^video[\s_]?url/i.test(line)) invalid++; // ignore header rows silently
       continue;
     }
-    if (seen.has(videoId)) continue;
+    if (seen.has(videoId)) {
+      duplicates++;
+      continue;
+    }
     seen.add(videoId);
     const emailMatch = line.match(emailRe);
     const videoUrl = urlMatch
@@ -910,5 +921,5 @@ export function parseImportText(text: string): {
       : `https://www.youtube.com/watch?v=${videoId}`;
     candidates.push({ videoUrl, videoId, email: emailMatch ? emailMatch[0].toLowerCase() : null });
   }
-  return { candidates, invalid };
+  return { candidates, invalid, duplicates };
 }

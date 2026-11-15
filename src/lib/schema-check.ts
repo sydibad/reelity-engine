@@ -338,6 +338,17 @@ const COLUMNS: ColumnSpec[] = [
 const INDEXES: string[] = [
   `CREATE INDEX IF NOT EXISTS "leads_status_idx" ON "leads" ("status")`,
   `CREATE INDEX IF NOT EXISTS "leads_channel_idx" ON "leads" ("channel_id")`,
+  // New imports/discovery are one lead per channel. Guard existing installs:
+  // don't fail boot when historic duplicate channel rows already exist.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM "leads" WHERE "channel_id" IS NOT NULL
+      GROUP BY "channel_id" HAVING count(*) > 1
+    ) THEN
+      CREATE UNIQUE INDEX IF NOT EXISTS "leads_channel_id_unique"
+      ON "leads" ("channel_id") WHERE "channel_id" IS NOT NULL;
+    END IF;
+  END $$`,
   `CREATE INDEX IF NOT EXISTS "leads_parent_idx" ON "leads" ("parent_lead_id")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "leads_video_id_unique" ON "leads" ("video_id")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "leads_tracking_token_unique" ON "leads" ("tracking_token")`,

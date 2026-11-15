@@ -9,6 +9,16 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.8)
+
+### Added — scraper import coverage and deduplication
+- Added a separate **Import channel URLs** action for channel IDs, `@handles`, and legacy `/user/` URLs. Optional comma-separated emails are retained.
+- Video and channel imports resolve channel identity before insert, skip duplicate channels/videos/emails, honor deleted-lead and suppression gates, and apply the Discovery **Exclude countries** list.
+- One lead per channel is now always enforced in Discovery as well as scraper imports; older saved settings that disabled it are normalized to enabled.
+- Research can process a channel-URL import by selecting that channel's latest public upload as its source video.
+
+---
+
 ## [Unreleased] — 2026-11-14 (v1.7)
 
 ### Fixed — KPI dashboard analytics

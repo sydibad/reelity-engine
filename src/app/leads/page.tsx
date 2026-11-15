@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowDownToLine,
   ArrowUpRight,
+  Users,
   CheckCheck,
   RotateCcw,
   Search,
@@ -130,6 +131,7 @@ export default function LeadsPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [limit, setLimit] = useState(300);
   const [importOpen, setImportOpen] = useState(false);
+  const [importKind, setImportKind] = useState<"video" | "channel">("video");
   const [importText, setImportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -435,7 +437,7 @@ export default function LeadsPage() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: importText }),
+        body: JSON.stringify({ text: importText, kind: importKind }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -446,6 +448,7 @@ export default function LeadsPage() {
             (data.duplicates ? ` · ${data.duplicates} duplicates skipped` : "") +
             (data.deletedBlocked ? ` · ${data.deletedBlocked} previously deleted skipped` : "") +
             (data.suppressed ? ` · ${data.suppressed} suppressed skipped` : "") +
+            (data.countryExcluded ? ` · ${data.countryExcluded} excluded-country skipped` : "") +
             (data.invalid ? ` · ${data.invalid} invalid lines` : "")
         );
         setImportOpen(false);
@@ -495,9 +498,14 @@ export default function LeadsPage() {
             Lead Pipeline
           </h1>
         </div>
-        <Btn variant="accent" onClick={() => setImportOpen(true)}>
-          <ArrowDownToLine className="h-3.5 w-3.5" /> Import video URLs
-        </Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="accent" onClick={() => { setImportKind("video"); setImportText(""); setImportOpen(true); }}>
+            <ArrowDownToLine className="h-3.5 w-3.5" /> Import video URLs
+          </Btn>
+          <Btn onClick={() => { setImportKind("channel"); setImportText(""); setImportOpen(true); }}>
+            <Users className="h-3.5 w-3.5" /> Import channel URLs
+          </Btn>
+        </div>
       </div>
 
       {/* filter tabs + search */}
@@ -904,7 +912,7 @@ export default function LeadsPage() {
           <div className="animate-fade-up w-full max-w-2xl border border-white/[0.12] bg-panel">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
               <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-400">
-                Import leads
+                Import {importKind === "video" ? "video" : "channel"} leads
               </div>
               <button onClick={() => setImportOpen(false)} className="cursor-pointer text-zinc-500 hover:text-white">
                 <X className="h-4 w-4" />
@@ -912,16 +920,19 @@ export default function LeadsPage() {
             </div>
             <div className="p-5">
               <p className="font-mono text-[11px] leading-relaxed text-zinc-500">
-                One YouTube video URL per line. Optional:{" "}
-                <span className="text-zinc-300">url, email@domain.com</span> per line to attach a
-                contact you already have. Duplicates, previously deleted leads and suppressed
-                addresses are skipped automatically.
+                {importKind === "video" ? (
+                  <>One YouTube video URL per line. Optional: <span className="text-zinc-300">url, email@domain.com</span> per line. We resolve each channel to enforce channel-level deduplication and your excluded-country list.</>
+                ) : (
+                  <>One YouTube channel URL per line (channel ID, @handle, or /user/ URL). Optional: <span className="text-zinc-300">channel URL, email@domain.com</span>. We add one lead per channel and skip duplicates, deleted leads, suppressed emails and excluded countries.</>
+                )} YouTube Data API access is required.
               </p>
               <textarea
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
                 rows={10}
-                placeholder={"https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/abc123XYZ99, creator@gmail.com"}
+                placeholder={importKind === "video"
+                  ? "https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/abc123XYZ99, creator@gmail.com"
+                  : "https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxxxx\nhttps://www.youtube.com/@creator, creator@gmail.com"}
                 className="mt-3 w-full border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
               />
               <div className="mt-4 flex items-center justify-between">
