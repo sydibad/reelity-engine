@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import "./mobile-responsive.css";
 import { Sidebar } from "@/components/sidebar";
 import { ThemeProvider } from "@/components/theme-provider";
 
@@ -8,6 +9,12 @@ export const metadata: Metadata = {
   title: "Reelity Outbound OS",
   description:
     "Local command center: YouTube research → AI personalization → Gmail drafts. 100 personalized cold emails a day.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -29,7 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="ambient-vignette" aria-hidden />
           <div className="noise-overlay" aria-hidden />
           <Sidebar />
-          <main className="relative z-10 ml-60 min-h-screen">{children}</main>
+          <main className="app-main relative z-10 ml-60 min-h-screen">{children}</main>
         </ThemeProvider>
       </body>
     </html>

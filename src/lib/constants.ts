@@ -4,6 +4,7 @@ export const LEAD_STATUSES = [
   "new",
   "researched",
   "ready",
+  "needs_review",
   "email_required",
   "drafted",
   "sent",
@@ -37,6 +38,13 @@ export const STATUS_META: Record<
     bg: "bg-lime-500/10",
     border: "border-lime-500/30",
     dot: "#a3e635",
+  },
+  needs_review: {
+    label: "Needs review",
+    color: "text-amber-300",
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/30",
+    dot: "#fbbf24",
   },
   email_required: {
     label: "Email required",

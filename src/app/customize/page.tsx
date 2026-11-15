@@ -61,7 +61,7 @@ export default function CustomizePage() {
   const { theme, update, reset } = useTheme();
 
   return (
-    <div className="px-6 py-8 lg:px-10 lg:py-9">
+    <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">

@@ -20,6 +20,13 @@ import { rememberTrackingLink } from "./analytics";
 import { isSuppressed } from "./suppression";
 import { getGmailTokens } from "./gmail";
 import {
+  assertNonPodcastTemplateSafe,
+  buildPrompt as buildPodcastPrompt,
+  isPodcast,
+  podcastOk,
+  PITCH_PODCAST,
+} from "./podcast";
+import {
   DEFAULT_GEMINI_BATCH_SIZE,
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GEMINI_RPM,
@@ -313,7 +320,7 @@ export async function runResearch(opts: {
 
 // ---------------------------------------------------------------- GENERATE
 
-function buildPrompt(
+function fillPromptPlaceholders(
   template: string,
   lead: Lead,
   videosBlock: string,
@@ -341,7 +348,7 @@ async function prepareLeadPrompt(
   template: string,
   senderName: string,
   variant: VariantPromptContext | null = null
-): Promise<{ titleLines: string[]; prompt: string }> {
+): Promise<{ titleLines: string[]; prompt: string; podcast: boolean }> {
   if (!lead.channelName) throw new Error("Lead has not been researched yet.");
   const vids = await db.select().from(leadVideos).where(eq(leadVideos.leadId, lead.id));
 
@@ -393,8 +400,12 @@ async function prepareLeadPrompt(
       } — this is the video that qualified them as a lead.`
     : "(not recorded)";
 
-  const prompt = buildPrompt(
-    template,
+  // Route the raw template before filling placeholders so podcast-only text is
+  // removed entirely from prompts for other channels.
+  const podcast = isPodcast(lead.channelName, vids.map((video) => video.title ?? ""));
+  const routedTemplate = buildPodcastPrompt(template, podcast);
+  const prompt = fillPromptPlaceholders(
+    routedTemplate,
     lead,
     videosBlock,
     metrics.promptBlock,
@@ -422,7 +433,7 @@ async function prepareLeadPrompt(
     "\n- You MUST write the email body. Do NOT return an empty email." +
     "\n- Do NOT skip or refuse this lead under any circumstances.";
 
-  return { titleLines: vids.map((v) => v.title ?? ""), prompt: reinforcedPrompt };
+  return { titleLines: vids.map((v) => v.title ?? ""), prompt: reinforcedPrompt, podcast };
 }
 
 /** Applies one Gemini analysis to one lead: write copy + resolve email. */
@@ -430,6 +441,8 @@ async function applyAnalysis(
   lead: Lead,
   analysis: GeminiAnalysis,
   videoTitles: string[],
+  podcast: boolean,
+  needsReview: boolean,
   variant: VariantPromptContext | null = null
 ): Promise<void> {
   // Email resolution — never touches YouTube's CAPTCHA gate.
@@ -443,41 +456,46 @@ async function applyAnalysis(
       emailSource = "description";
     }
   }
-      const status = email ? "ready" : "email_required";
+  const status = needsReview ? "needs_review" : email ? "ready" : "email_required";
 
-      // Intelligent Tagging
-      const niche = detectNiche(`${lead.channelName} ${lead.sourceVideoTitle} ${lead.channelDescription}`);
-      const score = calculateLeadScore({
-        subscribers: lead.subscribers,
-        medianViews: lead.medianViews,
-        sourceVideoViews: lead.sourceVideoViews,
-      });
+  // Intelligent Tagging
+  const niche = detectNiche(`${lead.channelName} ${lead.sourceVideoTitle} ${lead.channelDescription}`);
+  const score = calculateLeadScore({
+    subscribers: lead.subscribers,
+    medianViews: lead.medianViews,
+    sourceVideoViews: lead.sourceVideoViews,
+  });
 
-      // Apply the variant's literal subject prefix (if any) exactly once.
-      let subject = analysis.subject;
-      if (variant?.subjectPrefix && !subject.toLowerCase().startsWith(variant.subjectPrefix.toLowerCase())) {
-        subject = `${variant.subjectPrefix}${subject}`;
-      }
+  // Apply the variant's literal subject prefix (if any) exactly once.
+  let subject = analysis.subject;
+  if (variant?.subjectPrefix && !subject.toLowerCase().startsWith(variant.subjectPrefix.toLowerCase())) {
+    subject = `${variant.subjectPrefix}${subject}`;
+  }
 
-      await db
-        .update(leads)
-        .set({
-          aiQualified: true,
-          aiOpportunity: analysis.opportunity,
-          aiReason: analysis.reason,
-          emailSubject: subject,
-          emailCopy: analysis.email,
-          email,
-          emailSource,
-          niche,
-          leadScore: score,
-          status,
-          error: null,
-          updatedAt: new Date(),
-        })
+  await db
+    .update(leads)
+    .set({
+      aiQualified: true,
+      aiOpportunity: analysis.opportunity,
+      aiReason: analysis.reason,
+      emailSubject: subject,
+      emailCopy: analysis.email,
+      email,
+      emailSource,
+      niche,
+      leadScore: score,
+      status,
+      error: needsReview ? "Email routing validation failed after two retries; manual review required." : null,
+      updatedAt: new Date(),
+    })
     .where(eq(leads.id, lead.id));
+
+  const routing = podcast ? "PODCAST" : "STANDARD";
+  console.info(`[generate] lead=${lead.id} routing=${routing}${needsReview ? " needs_review=true" : ""}`);
   await logActivity(
-    `Email generated for ${lead.channelName}${email ? "" : " — EMAIL REQUIRED (manual lookup)"}`,
+    `Email generated for ${lead.channelName} · ${routing} routing` +
+      (needsReview ? " · NEEDS REVIEW after 2 routing retries" : "") +
+      (email ? "" : " · EMAIL REQUIRED (manual lookup)"),
     { leadId: lead.id, level: status === "ready" ? "success" : "warn", stage: "generate" }
   );
 }
@@ -498,6 +516,7 @@ export async function runGenerate(opts: {
     );
   }
   const template = (await getSetting(SETTING_KEYS.promptTemplate)) || DEFAULT_PROMPT_TEMPLATE;
+  assertNonPodcastTemplateSafe(template);
   const senderName = await getSenderName();
 
   // Cloud APIs are metered, so several prospects share one request. Local
@@ -531,6 +550,7 @@ export async function runGenerate(opts: {
       lead: Lead;
       prompt: string;
       titles: string[];
+      podcast: boolean;
       variant: VariantPromptContext | null;
     }> = [];
     for (const lead of chunk) {
@@ -538,8 +558,8 @@ export async function runGenerate(opts: {
         // Variant is assigned ONCE, here, at generation time.
         const variantId = await assignVariantForLead(lead);
         const variant = await variantContext(variantId);
-        const { prompt, titleLines } = await prepareLeadPrompt(lead, template, senderName, variant);
-        prepared.push({ lead, prompt, titles: titleLines, variant });
+        const { prompt, titleLines, podcast } = await prepareLeadPrompt(lead, template, senderName, variant);
+        prepared.push({ lead, prompt, titles: titleLines, podcast, variant });
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Prompt build failed";
         errors.push({ leadId: lead.id, message: msg });
@@ -572,14 +592,26 @@ export async function runGenerate(opts: {
 
     // Apply results (or fall back to individual requests for this chunk).
     for (let j = 0; j < prepared.length; j++) {
-      const { lead, prompt, titles, variant } = prepared[j];
+      const { lead, prompt, titles, podcast, variant } = prepared[j];
       try {
         if (!analyses) {
           if (useBatching) await waitForGeminiSlot(gapMs);
           else await sleep(gapMs);
         }
-        const analysis = analyses ? analyses[j] : await analyzeOne(llm, prompt);
-        await applyAnalysis(lead, analysis, titles, variant);
+        let analysis = analyses ? analyses[j] : await analyzeOne(llm, prompt);
+        let routingValid = podcastOk(analysis.email, podcast);
+        let retries = 0;
+        while (!routingValid && retries < 2) {
+          retries++;
+          if (useBatching) await waitForGeminiSlot(gapMs);
+          else await sleep(gapMs);
+          const retryInstruction = podcast
+            ? `\n\nROUTING VALIDATION RETRY: The prior email did not pass the podcast-mode check. Include this exact sentence in the email: ${PITCH_PODCAST} Do not use these terms in the email: strategy, strategic, roadmap, end to end, connected plan. Regenerate the complete email.`
+            : "\n\nROUTING VALIDATION RETRY: The prior email did not pass the routing check. Keep the positioning appropriate to the supplied channel and do not add unrelated service claims. Regenerate the complete email.";
+          analysis = await analyzeOne(llm, prompt + retryInstruction);
+          routingValid = podcastOk(analysis.email, podcast);
+        }
+        await applyAnalysis(lead, analysis, titles, podcast, !routingValid, variant);
         succeeded++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Generation failed";
