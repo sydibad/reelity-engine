@@ -58,6 +58,7 @@ const TABS = [
   { id: "new", label: "New" },
   { id: "researched", label: "Researched" },
   { id: "ready", label: "Ready" },
+  { id: "needs_review", label: "Needs review" },
   { id: "email_required", label: "Needs email" },
   { id: "drafted", label: "Drafted" },
   { id: "sent", label: "Sent" },
@@ -487,7 +488,7 @@ export default function LeadsPage() {
   }, [counts, total]);
 
   return (
-    <div className="px-6 py-8 lg:px-10 lg:py-9">
+    <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
@@ -509,7 +510,7 @@ export default function LeadsPage() {
       </div>
 
       {/* filter tabs + search */}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="lead-status-tabs mt-5 flex flex-wrap items-center gap-2">
         {TABS.map((t) => {
           const meta = STATUS_META[t.id];
           return (
@@ -634,8 +635,9 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* table */}
+      {/* table + touch-first mobile cards */}
       <div className="mt-4 glass">
+        <div className="hidden lg:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1080px] border-collapse">
             <thead>
@@ -871,12 +873,83 @@ export default function LeadsPage() {
             </tbody>
           </table>
         </div>
+        </div>
+        <div className="mobile-lead-list grid gap-2 p-3 lg:hidden">
+          {items.map((lead) => (
+            <article
+              key={lead.id}
+              onClick={() => {
+                sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+                router.push(`/leads/${lead.id}`);
+              }}
+              role="link"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+                  router.push(`/leads/${lead.id}`);
+                }
+              }}
+              className="glass-2 min-w-0 cursor-pointer p-3 active:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${lead.channelName ?? "lead"}`}
+                  checked={selected.has(lead.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => toggleOne(lead.id)}
+                  className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#ff4d2e]"
+                />
+                {lead.channelThumbnail ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={lead.channelThumbnail} alt="" className="h-10 w-10 shrink-0 border border-white/[0.09] object-cover" />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center glass font-display text-sm font-bold text-zinc-500">
+                    {(lead.channelName ?? "?").slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-zinc-100">{lead.channelName ?? "Unresolved channel"}</div>
+                      <div className="mt-1 font-mono text-[10px] text-zinc-500">
+                        {lead.subscribers !== null ? `${formatNumber(lead.subscribers)} subscribers` : "Subscribers hidden"}
+                        {lead.medianViews !== null ? ` · ${formatNumber(lead.medianViews)} median views` : ""}
+                      </div>
+                    </div>
+                    <StatusPill status={lead.status} />
+                  </div>
+                  <div className="mt-2 min-w-0" onClick={(e) => e.stopPropagation()}>
+                    <EmailCell lead={lead} onSaved={onEmailSaved} />
+                  </div>
+                  {lead.error && <div className="mt-1 truncate font-mono text-[10px] text-danger/80">{lead.error}</div>}
+                  <div className="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-2">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-600">Open lead details</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-zinc-600" />
+                  </div>
+                </div>
+              </div>
+            </article>
+          ))}
+          {!loading && items.length === 0 && (
+            <div className="p-2 lg:hidden">
+              <EmptyState
+                title={tab === "all" ? "No leads yet" : `Nothing in "${TABS.find((t) => t.id === tab)?.label}"`}
+                hint="Import a batch of qualifying video URLs from your lead generator, then run the pipeline from the Command Center."
+                icon={<Inbox className="h-8 w-8" />}
+              />
+            </div>
+          )}
+        </div>
         {!loading && items.length === 0 && (
+          <div className="hidden lg:block">
           <EmptyState
             title={tab === "all" ? "No leads yet" : `Nothing in "${TABS.find((t) => t.id === tab)?.label}"`}
             hint="Import a batch of qualifying video URLs from your lead generator, then run the pipeline from the Command Center."
             icon={<Inbox className="h-8 w-8" />}
           />
+          </div>
         )}
         {totalCount > items.length && (
           <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-2.5">

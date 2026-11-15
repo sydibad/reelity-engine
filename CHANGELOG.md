@@ -9,6 +9,24 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.10)
+
+### Improved — mobile and tablet experience
+- Added a touch-friendly responsive navigation drawer, safe-area-aware layout spacing, and more compact mobile page gutters.
+- Replaced the wide lead table with scannable, selectable mobile lead cards on phones and narrow tablets; retained the full table on larger screens.
+- Improved small-screen filters, form sizing, grid layouts, and contained horizontal scrolling for wide data tables.
+
+---
+
+## [Unreleased] — 2026-11-12 (v1.9)
+
+### Added — podcast-aware email generation
+- Detect podcast channels from channel names or episode-style recent video titles and strip `[[PODCAST_ONLY]]` blocks completely from other prompts before placeholder replacement.
+- Validate generated emails against the podcast pitch rules; retry invalid output up to twice and park any remaining failure in **Needs review**, never as Ready.
+- Validate the non-podcast prompt template at server startup and before generation; log the routing classification per lead in the server console and activity log.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.8)
 
 ### Added — scraper import coverage and deduplication

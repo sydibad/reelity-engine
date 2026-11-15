@@ -246,7 +246,7 @@ export default function AnalyticsPage() {
   ];
 
   return (
-    <div className="px-6 py-8 lg:px-10 lg:py-9">
+    <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>

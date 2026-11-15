@@ -731,6 +731,34 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.10 — Mobile and tablet experience
+
+| Check | Result |
+|---|---|
+| Responsive navigation | Desktop sidebar remains on wide screens; phones and tablets get an accessible menu drawer with escape-to-close and background scroll locking |
+| Page layout | Tablet/mobile main content uses the full viewport; small screens use narrower gutters and safe-area-aware header/footer spacing |
+| Lead pipeline | Full table remains on larger screens; phones and narrow tablets use selectable cards with channel, status, metrics, editable email, and detail navigation |
+| Forms and data grids | Touch scrolling is contained to wide data grids; phone inputs avoid iOS focus zoom; dense grids and lead filters reflow for small screens |
+| Typecheck and production build | `npx tsc --noEmit` and `npm run build` clean |
+
+---
+
+### v1.9 — Podcast-aware prompt routing
+
+| Check | Result |
+|---|---|
+| Podcast classification | Channel name match, four-episode minimum, 50% episode-title threshold, and description exclusion implemented |
+| Prompt isolation | `[[PODCAST_ONLY]]` blocks are removed from non-podcast templates before placeholder replacement; podcast prompts remove only marker lines |
+| Startup safety | Startup and generation both throw if the post-routing non-podcast template still contains the word `podcast` (case-insensitive) |
+| Email validation | Podcast output must contain the exact pitch and avoid the listed banned terms outside the pitch; non-podcast output must not contain the pitch |
+| Retry behavior | Invalid output is regenerated up to twice; final invalid output is saved as `needs_review`, not `ready`, so normal draft/send gates do not pick it up |
+| Routing logs | Each generated lead writes `PODCAST` or `STANDARD` routing to console and activity log |
+| Text checks | `textForWordChecks` excludes the fixed podcast pitch from podcast-mode banned-term checking |
+| Typecheck and production build | `npx tsc --noEmit` and `npm run build` clean |
+| Helper assertions | Confirmed non-podcast prompt has no `podcast` occurrence, podcast markers are stripped, episode threshold behaves as specified, pitch validation works, and startup assertion rejects unwrapped wording |
+
+---
+
 ### v1.8 — Scraper imports, country exclusions, and channel uniqueness
 
 | Check | Result |

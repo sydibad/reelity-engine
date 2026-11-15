@@ -25,6 +25,13 @@ export async function register() {
     );
   }
 
+  // Fail fast if a customized template leaks podcast-only text into the
+  // non-podcast version; the same assertion is repeated before generation.
+  const [{ getSetting, SETTING_KEYS, DEFAULT_PROMPT_TEMPLATE }, { assertNonPodcastTemplateSafe }] =
+    await Promise.all([import("./lib/settings"), import("./lib/podcast")]);
+  const promptTemplate = (await getSetting(SETTING_KEYS.promptTemplate)) || DEFAULT_PROMPT_TEMPLATE;
+  assertNonPodcastTemplateSafe(promptTemplate);
+
   try {
     const { startScheduler } = await import("./lib/scheduler");
     startScheduler();
