@@ -464,7 +464,7 @@ export default function DiscoverPage() {
                 </div>
                 <div>
                   <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.2em] text-zinc-600">
-                    Exclude countries
+                    Exclude leads from these countries
                   </div>
                   <input
                     value={excludeCountryText}
@@ -472,7 +472,7 @@ export default function DiscoverPage() {
                     placeholder="IN, PK, BD"
                     className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] uppercase text-zinc-200 placeholder:text-zinc-700"
                   />
-                  <div className="mt-1 font-mono text-[9px] text-zinc-700">reject channels from these countries</div>
+                  <div className="mt-1 font-mono text-[9px] text-zinc-700">applies to Discovery and video/channel URL imports</div>
                 </div>
               </div>
 
@@ -487,9 +487,9 @@ export default function DiscoverPage() {
                 <div className="flex items-center justify-between glass-2 px-4 py-3">
                   <div>
                     <div className="text-[12px] font-medium text-zinc-200">One lead per channel</div>
-                    <div className="mt-0.5 font-mono text-[9px] text-zinc-600">keeps the strongest source video</div>
+                    <div className="mt-0.5 font-mono text-[9px] text-zinc-600">always enforced across all import sources</div>
                   </div>
-                  <Toggle checked={config.uniqueChannels} onChange={(v) => set("uniqueChannels", v)} />
+                  <Toggle checked={config.uniqueChannels} disabled onChange={() => {}} />
                 </div>
               </div>
 

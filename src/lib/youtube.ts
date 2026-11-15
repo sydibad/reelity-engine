@@ -125,22 +125,14 @@ interface YtChannelListResponse {
   }>;
 }
 
-export async function fetchChannel(channelId: string, apiKey: string): Promise<ChannelData> {
-  const data = await ytGet<YtChannelListResponse>(
-    "channels",
-    { part: "snippet,statistics,contentDetails", id: channelId },
-    apiKey
-  );
-  const c = data.items?.[0];
-  if (!c) throw new Error("Channel not found.");
+function mapChannel(c: NonNullable<YtChannelListResponse["items"]>[number]): ChannelData {
   const customUrl = c.snippet?.customUrl ?? null;
   return {
     channelId: c.id,
     name: c.snippet?.title ?? "Unknown channel",
     customUrl,
-    channelUrl: customUrl
-      ? `https://www.youtube.com/${customUrl.startsWith("@") ? customUrl : "channel/" + c.id}`
-      : `https://www.youtube.com/channel/${c.id}`,
+    // The ID URL is stable even when scrapers use different custom/handle URLs.
+    channelUrl: `https://www.youtube.com/channel/${c.id}`,
     description: c.snippet?.description ?? "",
     thumbnail:
       c.snippet?.thumbnails?.medium?.url ?? c.snippet?.thumbnails?.default?.url ?? null,
@@ -153,6 +145,55 @@ export async function fetchChannel(channelId: string, apiKey: string): Promise<C
     videoCount: parseInt(c.statistics?.videoCount ?? "0", 10),
     uploadsPlaylistId: c.contentDetails?.relatedPlaylists?.uploads ?? null,
   };
+}
+
+export async function fetchChannel(channelId: string, apiKey: string): Promise<ChannelData> {
+  const data = await ytGet<YtChannelListResponse>(
+    "channels",
+    { part: "snippet,statistics,contentDetails", id: channelId },
+    apiKey
+  );
+  const c = data.items?.[0];
+  if (!c) throw new Error("Channel not found.");
+  return mapChannel(c);
+}
+
+export type ChannelLocator =
+  | { kind: "id" | "handle" | "username"; value: string };
+
+/** Accept stable channel IDs, @handles, and legacy /user/ names. */
+export function parseChannelLocator(raw: string): ChannelLocator | null {
+  const value = raw.trim().replace(/[),.;]+$/, "");
+  if (/^UC[\w-]{22}$/.test(value)) return { kind: "id", value };
+  if (/^@[\w.-]+$/.test(value)) return { kind: "handle", value: value.slice(1) };
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+  } catch {
+    return null;
+  }
+  if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())) return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length === 1 && parts[0].startsWith("@") && parts[0].length > 1) {
+    return { kind: "handle", value: parts[0].slice(1) };
+  }
+  if (parts.length === 2 && parts[0].toLowerCase() === "channel" && /^UC[\w-]{22}$/.test(parts[1])) {
+    return { kind: "id", value: parts[1] };
+  }
+  if (parts.length === 2 && parts[0].toLowerCase() === "user") return { kind: "username", value: parts[1] };
+  return null;
+}
+
+export async function fetchChannelByLocator(locator: ChannelLocator, apiKey: string): Promise<ChannelData> {
+  const key = locator.kind === "id" ? "id" : locator.kind === "handle" ? "forHandle" : "forUsername";
+  const data = await ytGet<YtChannelListResponse>(
+    "channels",
+    { part: "snippet,statistics,contentDetails", [key]: locator.value },
+    apiKey
+  );
+  const c = data.items?.[0];
+  if (!c) throw new Error(`No YouTube channel found for ${locator.value}.`);
+  return mapChannel(c);
 }
 
 export interface RecentVideo {
@@ -391,30 +432,7 @@ export async function fetchChannelsByIds(
       { part: "snippet,statistics,contentDetails", id: ids.join(",") },
       apiKey
     );
-    for (const c of data.items ?? []) {
-      const customUrl = c.snippet?.customUrl ?? null;
-      out.push({
-        channelId: c.id,
-        name: c.snippet?.title ?? "Unknown channel",
-        customUrl,
-        channelUrl: customUrl
-          ? `https://www.youtube.com/${customUrl.startsWith("@") ? customUrl : `channel/${c.id}`}`
-          : `https://www.youtube.com/channel/${c.id}`,
-        description: c.snippet?.description ?? "",
-        thumbnail:
-          c.snippet?.thumbnails?.medium?.url ??
-          c.snippet?.thumbnails?.default?.url ??
-          null,
-        publishedAt: c.snippet?.publishedAt ?? null,
-        country: c.snippet?.country ?? null,
-        subscribers: c.statistics?.subscriberCount
-          ? parseInt(c.statistics.subscriberCount, 10)
-          : null,
-        totalViews: parseInt(c.statistics?.viewCount ?? "0", 10),
-        videoCount: parseInt(c.statistics?.videoCount ?? "0", 10),
-        uploadsPlaylistId: c.contentDetails?.relatedPlaylists?.uploads ?? null,
-      });
-    }
+    for (const c of data.items ?? []) out.push(mapChannel(c));
   }
   return out;
 }
