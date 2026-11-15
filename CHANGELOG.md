@@ -9,6 +9,13 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.11)
+
+### Fixed — unsafe saved prompt blocking application startup
+- Prompt safety violations now log a clear startup error instead of preventing the app from opening, so users can repair the saved template in Settings. Email generation remains blocked until validation passes.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.10)
 
 ### Improved — mobile and tablet experience

@@ -25,12 +25,21 @@ export async function register() {
     );
   }
 
-  // Fail fast if a customized template leaks podcast-only text into the
-  // non-podcast version; the same assertion is repeated before generation.
-  const [{ getSetting, SETTING_KEYS, DEFAULT_PROMPT_TEMPLATE }, { assertNonPodcastTemplateSafe }] =
-    await Promise.all([import("./lib/settings"), import("./lib/podcast")]);
-  const promptTemplate = (await getSetting(SETTING_KEYS.promptTemplate)) || DEFAULT_PROMPT_TEMPLATE;
-  assertNonPodcastTemplateSafe(promptTemplate);
+  // Check the saved template at startup, but never prevent the app from
+  // booting: users need Settings to repair an unsafe customized prompt. The
+  // generation pipeline repeats this assertion and blocks generation until
+  // the template is safe.
+  try {
+    const [{ getSetting, SETTING_KEYS, DEFAULT_PROMPT_TEMPLATE }, { assertNonPodcastTemplateSafe }] =
+      await Promise.all([import("./lib/settings"), import("./lib/podcast")]);
+    const promptTemplate = (await getSetting(SETTING_KEYS.promptTemplate)) || DEFAULT_PROMPT_TEMPLATE;
+    assertNonPodcastTemplateSafe(promptTemplate);
+  } catch (e) {
+    console.error(
+      "[reelity] prompt safety check failed; app startup will continue so the saved prompt can be fixed in Settings. Email generation remains blocked until it passes:",
+      e instanceof Error ? e.message : e
+    );
+  }
 
   try {
     const { startScheduler } = await import("./lib/scheduler");
