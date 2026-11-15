@@ -731,6 +731,16 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.11 — Unsafe prompt recovery
+
+| Check | Result |
+|---|---|
+| Startup recovery | A saved prompt containing podcast wording outside `PODCAST_ONLY` markers reports a clear console error but no longer prevents the app or Settings page from opening |
+| Generation safety | Prompt validation remains enforced in `runGenerate`; email generation stays blocked until the saved template is corrected |
+| Typecheck and production build | `npx tsc --noEmit` and `npm run build` clean |
+
+---
+
 ### v1.10 — Mobile and tablet experience
 
 | Check | Result |
