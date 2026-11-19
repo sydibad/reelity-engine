@@ -71,6 +71,12 @@ export async function PATCH(request: Request, ctx: Ctx) {
     if (typeof body.emailSubject === "string") patch.emailSubject = body.emailSubject;
     if (typeof body.emailCopy === "string") patch.emailCopy = body.emailCopy;
     if (typeof body.approved === "boolean") patch.approved = body.approved;
+    if (Object.hasOwn(body, "podcastMode")) {
+      if (body.podcastMode !== null && typeof body.podcastMode !== "boolean") {
+        return Response.json({ error: "podcastMode must be true, false, or null for automatic detection." }, { status: 400 });
+      }
+      patch.podcastMode = body.podcastMode;
+    }
 
     if (body.requeue === true) {
       // Send back through the pipeline — research again if it failed there,

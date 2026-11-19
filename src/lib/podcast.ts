@@ -1,13 +1,36 @@
 export const PITCH_PODCAST = "We're Reelity. We edit, package and optimize podcast episodes for distribution across platforms to increase reach: titles and thumbnails, clips and Shorts, and search-ready descriptions, all delivered ready to post.";
 
-const EP = /\bep(?:isode)?\.?\s*#?\s*\d+|#\s*\d{2,4}\b|\be\d{2,4}\b/i;
+const PODCAST_WORD = /\bpod[\s-]?cast(?:ing)?s?\b/i;
+const EPISODE_MARKER =
+  /\b(?:ep(?:isode)?\.?\s*#?\s*\d{1,4}|s\d{1,2}\s*[:.-]?\s*e\d{1,4}|e\d{2,4})\b|#\s*\d{2,4}\b/i;
+const PODCAST_FORMAT =
+  /\b(?:full\s+(?:length\s+)?episode|episode|interview|conversation|roundtable|fireside\s+chat|guest|podcast)\b/i;
+const NAMED_GUEST_TITLE =
+  /\b(?:[Ww]ith|[Ff]eaturing|[Ff]eat\.?|[Ff]t\.?|[Jj]oined by)\s+\p{Lu}[\p{L}\p{M}'’.-]*(?:\s+\p{Lu}[\p{L}\p{M}'’.-]*)?/u;
 
 export function isPodcast(name: string, titles: string[]): boolean {
-  // Description is deliberately ignored: many business channels mention a podcast there.
-  if (/podcast/i.test(name)) return true;
-  if (titles.length === 0) return false;
-  const ep = titles.filter((title) => EP.test(title)).length;
-  return ep >= 4 && ep / titles.length >= 0.5;
+  // An explicit channel-name or video-title mention is high-confidence evidence.
+  if (PODCAST_WORD.test(name) || titles.some((title) => PODCAST_WORD.test(title))) return true;
+
+  // Ignore empty titles; incomplete metadata should not dilute the evidence.
+  const usableTitles = titles.map((title) => title.trim()).filter(Boolean);
+  if (usableTitles.length === 0) return false;
+
+  const episodeCount = usableTitles.filter((title) => EPISODE_MARKER.test(title)).length;
+  // Three numbered episodes is strong evidence even when clips/Shorts dilute
+  // the title ratio. Two is enough when episodes make up a substantial share
+  // of a small recent sample (common on newer or low-volume shows).
+  if (episodeCount >= 3 || (episodeCount >= 2 && episodeCount / usableTitles.length >= 0.4)) {
+    return true;
+  }
+
+  // Many shows use guest/interview titles without numbering every episode.
+  // Recognize repeated guest names and guest-oriented formats; one isolated
+  // interview or an incidental "with" title is not enough on its own.
+  const formatCount = usableTitles.filter(
+    (title) => PODCAST_FORMAT.test(title) || NAMED_GUEST_TITLE.test(title)
+  ).length;
+  return formatCount >= 3 && formatCount / usableTitles.length >= 0.3;
 }
 
 export function buildPrompt(template: string, podcast: boolean): string {

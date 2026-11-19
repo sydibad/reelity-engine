@@ -61,6 +61,7 @@ export const leads = pgTable(
     niche: text("niche"),
     leadScore: integer("lead_score"), // 0-100
     variantId: text("variant_id"), // A/B test variant — written once at generation, never changed
+    podcastMode: boolean("podcast_mode"), // null = auto-detect, true/false = manual routing override
 
     // User-defined tags (free text, e.g. "Email not found", "VIP") — JSON array
     tags: text("tags"),

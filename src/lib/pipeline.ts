@@ -402,7 +402,8 @@ async function prepareLeadPrompt(
 
   // Route the raw template before filling placeholders so podcast-only text is
   // removed entirely from prompts for other channels.
-  const podcast = isPodcast(lead.channelName, vids.map((video) => video.title ?? ""));
+  const podcast =
+    lead.podcastMode ?? isPodcast(lead.channelName, vids.map((video) => video.title ?? ""));
   const routedTemplate = buildPodcastPrompt(template, podcast);
   const prompt = fillPromptPlaceholders(
     routedTemplate,
