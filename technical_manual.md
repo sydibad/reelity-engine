@@ -731,6 +731,31 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.13 — Manual podcast routing override
+
+| Check | Result |
+|---|---|
+| Per-lead control | Lead detail offers Automatic detection, Podcast mode, and Standard mode |
+| Persistence | Nullable `podcast_mode` is self-healed into existing databases; null means automatic, true/false means explicit override |
+| Generation behavior | The selected mode controls prompt routing before placeholder filling; choosing a new mode then regenerating applies it to the email |
+| API validation | Lead updates accept only `true`, `false`, or `null` for the override |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
+### v1.12 — Podcast classifier false-negative reduction
+
+| Check | Result |
+|---|---|
+| Explicit podcast evidence | Podcast wording in a channel name or any recent video title routes directly to podcast mode |
+| Episode patterns | Supports episode labels and season/episode numbering; three episode titles suffice even when other uploads or Shorts dilute the title ratio |
+| Small samples | Two episode markers classify a small sample when they account for at least 40% of non-empty titles |
+| Unnumbered formats | Consistent interview, conversation, roundtable, fireside-chat, guest, or named-guest titles can identify a show; a single interview title is insufficient |
+| Metadata quality | Blank titles are ignored rather than counted against the title ratio |
+| Classifier assertions | Seven positive/negative cases passed, covering explicit names/titles, mixed uploads, small samples, interview formats, isolated interviews, and empty titles |
+
+---
+
 ### v1.11 — Unsafe prompt recovery
 
 | Check | Result |

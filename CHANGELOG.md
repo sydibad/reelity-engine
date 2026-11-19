@@ -9,6 +9,20 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.13)
+
+### Added — per-lead podcast routing override
+- Added an Automatic / Podcast mode / Standard mode selector to each lead's channel research panel. The setting persists per lead and the selected mode is used on regeneration; Automatic keeps using title-based detection.
+
+---
+
+## [Unreleased] — 2026-11-12 (v1.12)
+
+### Fixed — podcast channel false negatives
+- Improve podcast detection with explicit podcast wording in recent titles, broader episode-number formats, lower thresholds for consistent episode series, interview/conversation patterns, and repeated named-guest title formats. Empty titles no longer dilute the evidence.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.11)
 
 ### Fixed — unsafe saved prompt blocking application startup

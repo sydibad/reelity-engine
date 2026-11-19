@@ -25,6 +25,7 @@ import { Btn, cx, Panel, PanelHeader, StatusPill, Toggle } from "@/components/ui
 import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
 import { formatDuration, formatNumber, timeAgo } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
+import { isPodcast } from "@/lib/podcast";
 
 interface LeadDetail {
   id: number;
@@ -63,6 +64,7 @@ interface LeadDetail {
   emailCopy: string | null;
   status: string;
   approved: boolean;
+  podcastMode: boolean | null;
   error: string | null;
   gmailDraftId: string | null;
   sentAt: string | null;
@@ -247,6 +249,20 @@ export default function LeadDetailPage() {
     }
   };
 
+  const savePodcastMode = async (value: string) => {
+    const podcastMode = value === "auto" ? null : value === "podcast";
+    setBusy("Routing");
+    try {
+      const updated = await patch({ podcastMode });
+      if (!updated) note("Could not save the routing preference.");
+      else note(value === "auto" ? "Podcast routing reset to automatic detection." : `Routing set to ${value} mode.`);
+    } catch (e) {
+      note(e instanceof Error ? e.message : "Could not save the routing preference.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (notFound) {
     return (
       <div className="px-8 py-10">
@@ -266,6 +282,8 @@ export default function LeadDetailPage() {
     );
   }
 
+  const autoPodcast = isPodcast(lead.channelName ?? "", videos.map((video) => video.title ?? ""));
+  const effectivePodcast = lead.podcastMode ?? autoPodcast;
   const canDraft = lead.approved && lead.status === "ready" && Boolean(email);
   const canSend = lead.approved && ["ready", "drafted"].includes(lead.status) && Boolean(email);
   const wordCount = copy.trim() ? copy.trim().split(/\s+/).length : 0;
@@ -500,6 +518,30 @@ export default function LeadDetailPage() {
               }
             />
             <div className="p-4">
+              <div className="mb-4 grid gap-3 border border-white/[0.09] bg-void p-3 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
+                <div className="min-w-0">
+                  <label htmlFor="podcast-mode" className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-300">
+                    Email routing mode
+                  </label>
+                  <p className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">
+                    {lead.podcastMode === null
+                      ? `Auto-detected as ${autoPodcast ? "podcast" : "standard"}. Override this per lead if needed.`
+                      : `Manual override active: ${effectivePodcast ? "podcast" : "standard"}.`}{" "}
+                    Choose a mode, then use Regenerate above to apply it to the email.
+                  </p>
+                </div>
+                <select
+                  id="podcast-mode"
+                  value={lead.podcastMode === null ? "auto" : lead.podcastMode ? "podcast" : "standard"}
+                  disabled={busy !== null}
+                  onChange={(event) => void savePodcastMode(event.target.value)}
+                  className="w-full border border-white/[0.12] bg-panel px-3 py-2.5 font-mono text-[11px] text-zinc-200 disabled:opacity-50"
+                >
+                  <option value="auto">Automatic detection</option>
+                  <option value="podcast">Podcast mode</option>
+                  <option value="standard">Standard mode</option>
+                </select>
+              </div>
               <div className="flex items-start gap-4">
                 {lead.channelThumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
