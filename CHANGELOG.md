@@ -9,6 +9,13 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.14)
+
+### Improved — open leads in a new tab
+- Added an explicit new-tab action to lead rows and mobile lead cards, so reviewing details does not replace the current pipeline view or its scroll position.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.13)
 
 ### Added — per-lead podcast routing override

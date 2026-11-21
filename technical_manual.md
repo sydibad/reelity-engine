@@ -731,6 +731,17 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.14 — Open leads in a new tab
+
+| Check | Result |
+|---|---|
+| Desktop lead list | A dedicated open-in-new-tab link is available on each lead row |
+| Mobile/tablet lead cards | A separate new-tab action is available without triggering the card's current-tab navigation |
+| Navigation behavior | New-tab links do not change the existing pipeline tab or scroll position |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
 ### v1.13 — Manual podcast routing override
 
 | Check | Result |

@@ -864,7 +864,17 @@ export default function LeadsPage() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-zinc-700" />
+                        <a
+                          href={`/leads/${lead.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(event) => event.stopPropagation()}
+                          aria-label={`Open ${lead.channelName ?? "lead"} in a new tab`}
+                          title="Open lead in a new tab"
+                          className="flex h-8 w-8 items-center justify-center text-zinc-600 transition-colors hover:text-accent"
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
                       </div>
                     </td>
                   </tr>
@@ -926,7 +936,16 @@ export default function LeadsPage() {
                   {lead.error && <div className="mt-1 truncate font-mono text-[10px] text-danger/80">{lead.error}</div>}
                   <div className="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-2">
                     <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-600">Open lead details</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-zinc-600" />
+                    <a
+                      href={`/leads/${lead.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => event.stopPropagation()}
+                      aria-label={`Open ${lead.channelName ?? "lead"} in a new tab`}
+                      className="flex h-9 w-9 items-center justify-center text-zinc-600 hover:text-accent"
+                    >
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
                   </div>
                 </div>
               </div>
