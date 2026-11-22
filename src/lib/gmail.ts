@@ -146,13 +146,37 @@ export async function getValidAccessToken(): Promise<{ token: string; email: str
   return { token: tokens.access_token, email: tokens.email ?? null };
 }
 
-function buildMime(params: { to: string; subject: string; body: string; html?: string }): string {
+export interface GmailFrom {
+  email: string;
+  name?: string;
+}
+
+export function formatGmailFrom(from: GmailFrom): string {
+  const email = from.email.trim();
+  if (!/^[^\s<>@]+@[^\s<>@]+$/.test(email)) {
+    throw new Error("The selected sender address is invalid.");
+  }
+  const name = (from.name ?? "").replace(/[\r\n]+/g, " ").trim();
+  const formattedName = name
+    ? `=?UTF-8?B?${Buffer.from(name, "utf-8").toString("base64")}?= `
+    : "";
+  return `${formattedName}<${email}>`;
+}
+
+function buildMime(params: {
+  to: string;
+  subject: string;
+  body: string;
+  html?: string;
+  from?: GmailFrom;
+}): string {
   const subjectB64 = Buffer.from(params.subject, "utf-8").toString("base64");
   const headers = [
     `To: ${params.to}`,
     `Subject: =?UTF-8?B?${subjectB64}?=`,
     "MIME-Version: 1.0",
   ];
+  if (params.from) headers.unshift(`From: ${formatGmailFrom(params.from)}`);
 
   if (params.html) {
     // Multipart/alternative: plain text + HTML. The HTML part contains the
@@ -188,6 +212,15 @@ function buildMime(params: { to: string; subject: string; body: string; html?: s
   return Buffer.from(mime, "utf-8").toString("base64url");
 }
 
+export function gmailApiError(status: number, details: string): Error {
+  if (/invalid from|from.*(?:not allowed|not authorized)|(?:send.?as|alias).*(?:invalid|unauthorized|not configured)|unauthorized.*from|not authorized to send as|not allowed to send as/i.test(details)) {
+    return new Error(
+      `Gmail rejected the selected From address. Add and verify it in Gmail Settings → Accounts and Import → Send mail as for the connected account. POP alone only retrieves mail. Google response: ${details.slice(0, 200)}`
+    );
+  }
+  return new Error(`Gmail API error (HTTP ${status}): ${details.slice(0, 200)}`);
+}
+
 async function gmailFetch(token: string, path: string, init?: RequestInit) {
   const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
     ...init,
@@ -199,7 +232,7 @@ async function gmailFetch(token: string, path: string, init?: RequestInit) {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Gmail API error (HTTP ${res.status}): ${text.slice(0, 200)}`);
+    throw gmailApiError(res.status, text);
   }
   return res.json().catch(() => ({}));
 }
@@ -209,6 +242,7 @@ export async function createDraft(params: {
   subject: string;
   body: string;
   html?: string;
+  from?: GmailFrom;
 }): Promise<string> {
   const { token } = await getValidAccessToken();
   const raw = buildMime(params);
@@ -224,6 +258,7 @@ export async function sendMessage(params: {
   subject: string;
   body: string;
   html?: string;
+  from?: GmailFrom;
 }): Promise<string> {
   const { token } = await getValidAccessToken();
   const raw = buildMime(params);

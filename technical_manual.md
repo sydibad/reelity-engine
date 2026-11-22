@@ -731,6 +731,18 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.15 — Real Gmail sender rotation
+
+| Check | Result |
+|---|---|
+| Sender identity selection | The least-used enabled pool entry is selected based on actual app sends in the trailing 24 hours; when disabled, the connected Gmail identity is used |
+| Actual From header | Selected identity is put in MIME headers for Gmail drafts, app sends, and follow-up replies |
+| Alias requirements | Addresses must be added and verified under the connected account's Gmail Send mail as settings; POP alone is incoming mail retrieval, not send-as authorization |
+| Failure guidance | Gmail rejection of an unauthorized From address produces actionable configuration guidance instead of a raw API error |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
 ### v1.14 — Open leads in a new tab
 
 | Check | Result |

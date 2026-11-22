@@ -643,16 +643,24 @@ export async function runDraft(opts: {
   );
   const errors: StageResult["errors"] = [];
   let succeeded = 0;
+  let connectedEmail: string | null = null;
+  try {
+    connectedEmail = (await getGmailTokens())?.email ?? null;
+  } catch {
+    connectedEmail = null;
+  }
 
   for (const lead of batch) {
     try {
       if (!lead.email) throw new Error("No email address on the lead.");
       if (!lead.emailSubject || !lead.emailCopy)
         throw new Error("No generated email copy yet.");
+      const draftSender = await pickSender(connectedEmail);
       const draftId = await createDraft({
         to: lead.email,
         subject: lead.emailSubject,
         body: lead.emailCopy,
+        from: draftSender ?? undefined,
       });
       await db
         .update(leads)
@@ -816,8 +824,9 @@ export async function runSend(opts: {
         htmlBody = appendPixel(htmlBody, trackingToken, trackingDomain);
       }
 
-      // Multi-sender rotation decides which address this send is attributed to.
-      const senderEmail = await pickSender(connectedEmail);
+      // Multi-sender rotation selects a verified Gmail Send mail as identity.
+      const sender = await pickSender(connectedEmail);
+      const senderEmail = sender?.email ?? null;
 
       // plainBody is always the clean text fallback.
       // htmlBody (if set) contains the pixel and is sent as the HTML part.
@@ -826,6 +835,7 @@ export async function runSend(opts: {
         subject: lead.emailSubject,
         body: plainBody,
         html: htmlBody,
+        from: sender ? { email: sender.email, name: sender.name } : undefined,
       });
       const threadId = await lookupThreadId(messageId);
       if (lead.gmailDraftId) await deleteDraft(lead.gmailDraftId);

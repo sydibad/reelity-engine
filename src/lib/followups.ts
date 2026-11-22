@@ -214,6 +214,7 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
         body: buildFollowupBody(lead, step, senderName),
         threadId: lead.gmailThreadId!,
         inReplyTo: lead.gmailMessageId,
+        from: lead.senderEmail ? { email: lead.senderEmail } : undefined,
       });
       await db
         .update(leads)

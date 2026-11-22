@@ -14,7 +14,7 @@
 //      to inbound_messages with a unique Gmail message id, so a repeated run is
 //      always safe.
 
-import { getValidAccessToken } from "./gmail";
+import { formatGmailFrom, gmailApiError, getValidAccessToken, type GmailFrom } from "./gmail";
 
 export interface GmailMessagePart {
   mimeType?: string;
@@ -163,6 +163,7 @@ export async function sendThreadReply(params: {
   threadId: string;
   inReplyTo?: string | null;
   references?: string[] | null;
+  from?: GmailFrom;
 }): Promise<{ id: string; threadId: string }> {
   const { token } = await getValidAccessToken();
   const headers = [
@@ -172,6 +173,7 @@ export async function sendThreadReply(params: {
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
   ];
+  if (params.from) headers.unshift(`From: ${formatGmailFrom(params.from)}`);
   if (params.inReplyTo) headers.push(`In-Reply-To: <${params.inReplyTo}>`);
   if (params.references?.length) {
     headers.push(`References: ${params.references.map((r) => `<${r}>`).join(" ")}`);
@@ -190,7 +192,7 @@ export async function sendThreadReply(params: {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Gmail send failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
+    throw gmailApiError(res.status, text);
   }
   const data = (await res.json()) as { id: string; threadId: string };
   return { id: data.id, threadId: data.threadId };
