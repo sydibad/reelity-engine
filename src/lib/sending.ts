@@ -185,6 +185,11 @@ export interface SenderPoolEntry {
   enabled: boolean;
 }
 
+export interface SenderIdentity {
+  name: string;
+  email: string;
+}
+
 /**
  * Parses the SENDER_POOL setting. Accepted formats, one entry per line:
  *   "Alex <alex@reelity.io>"
@@ -215,7 +220,7 @@ export function parseSenderPool(raw: string | null): SenderPoolEntry[] {
  * deterministic, self-balancing, and survives restarts without extra state.
  * With rotation off (or no pool), the connected Gmail address is used.
  */
-export async function pickSender(connectedEmail: string | null): Promise<string | null> {
+export async function pickSender(connectedEmail: string | null): Promise<SenderIdentity | null> {
   const [poolRaw, rotationRaw] = await Promise.all([
     getSetting(SETTING_KEYS.senderPool),
     getSetting(SETTING_KEYS.senderRotationEnabled),
@@ -223,7 +228,11 @@ export async function pickSender(connectedEmail: string | null): Promise<string 
   const pool = parseSenderPool(poolRaw).filter((s) => s.enabled);
   const rotation = rotationRaw === "true" && pool.length > 1;
 
-  if (!rotation) return connectedEmail;
+  if (!rotation) {
+    return connectedEmail
+      ? { name: "", email: connectedEmail.toLowerCase() }
+      : null;
+  }
 
   const since = new Date(Date.now() - 24 * 3600 * 1000);
   const rows = await db
@@ -233,20 +242,21 @@ export async function pickSender(connectedEmail: string | null): Promise<string 
     .groupBy(leads.senderEmail);
 
   const counts = new Map<string, number>();
-  for (const s of pool) counts.set(s.email, 0);
-  for (const r of rows) {
-    if (r.senderEmail && counts.has(r.senderEmail)) counts.set(r.senderEmail, r.c);
+  for (const sender of pool) counts.set(sender.email, 0);
+  for (const row of rows) {
+    if (row.senderEmail && counts.has(row.senderEmail)) counts.set(row.senderEmail, row.c);
   }
 
-  let best: string | null = null;
+  let best: SenderPoolEntry | null = null;
   let bestCount = Infinity;
-  for (const [email, c] of counts) {
-    if (c < bestCount) {
-      best = email;
-      bestCount = c;
+  for (const sender of pool) {
+    const count = counts.get(sender.email) ?? 0;
+    if (count < bestCount) {
+      best = sender;
+      bestCount = count;
     }
   }
-  return best ?? connectedEmail;
+  return best ?? (connectedEmail ? { name: "", email: connectedEmail.toLowerCase() } : null);
 }
 
 /** Records a send in warmup_stats (used by the warm-up auto-scaler). */

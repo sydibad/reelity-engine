@@ -9,6 +9,14 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.15)
+
+### Fixed — sender rotation now changes the actual From address
+- Use the selected, enabled Gmail Send mail as identity in drafts, app sends, and follow-ups. Explain that each alias must already be added and verified on the connected Gmail account; POP by itself only retrieves mail.
+- Return actionable Gmail errors when an unverified or unauthorized From alias is rejected.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.14)
 
 ### Improved — open leads in a new tab

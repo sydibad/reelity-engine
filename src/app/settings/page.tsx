@@ -767,9 +767,12 @@ export default function SettingsPage() {
             <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               One sender per line, either{" "}
               <span className="text-zinc-300">Alex &lt;alex@reelity.io&gt;</span> or a bare address.
-              Prefix a line with <span className="text-zinc-300">-</span> to keep it in the pool but
-              disabled. Rotation picks the sender with the fewest sends in the last 24 hours and
-              records it on the lead.
+              Add each address to the connected Gmail account under Settings → Accounts and Import →{" "}
+              <span className="text-zinc-300">Send mail as</span> and verify it first; POP alone only
+              retrieves incoming mail. Prefix a line with <span className="text-zinc-300">-</span> to
+              disable it. Rotation uses the sender with the fewest sends in the last 24 hours as the
+              actual From address for app-created drafts, sends, and follow-ups. Gmail still sends
+              through the connected account and rejects aliases that are not authorized.
             </div>
             <div className="mt-3">
               <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
