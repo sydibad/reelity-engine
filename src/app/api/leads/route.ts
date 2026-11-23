@@ -317,10 +317,18 @@ export async function DELETE(request: Request) {
 
     const rows = await db.select().from(leads).where(inArray(leads.id, ids));
     const found = rows.map((r) => r.id);
+    const archiveIds: number[] = [];
     if (found.length > 0) {
-      // Tombstone every lead first so newer batches can never resurrect them.
+      const videos = await db.select().from(leadVideos).where(inArray(leadVideos.leadId, found));
+      const videosByLead = new Map<number, typeof videos>();
+      for (const video of videos) {
+        const grouped = videosByLead.get(video.leadId) ?? [];
+        grouped.push(video);
+        videosByLead.set(video.leadId, grouped);
+      }
+      // Archive every full row + researched videos before removing any lead.
       for (const lead of rows) {
-        await rememberDeletedLead({
+        const archiveId = await rememberDeletedLead({
           leadId: lead.id,
           videoId: lead.videoId,
           channelId: lead.channelId,
@@ -328,7 +336,9 @@ export async function DELETE(request: Request) {
           email: lead.email,
           channelName: lead.channelName,
           reason: "bulk delete",
+          snapshot: { lead, videos: videosByLead.get(lead.id) ?? [] },
         });
+        if (archiveId) archiveIds.push(archiveId);
       }
       invalidateDeletedLeadCache();
       await db.delete(leadVideos).where(inArray(leadVideos.leadId, found));
@@ -339,7 +349,7 @@ export async function DELETE(request: Request) {
       level: "warn",
       stage: "leads",
     });
-    return Response.json({ deleted: found.length });
+    return Response.json({ deleted: found.length, archiveIds });
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "Delete failed" },

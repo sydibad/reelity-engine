@@ -9,6 +9,15 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.18)
+
+### Added — undo deletion and lead recovery history
+- Add a time-limited Undo action after single or bulk deletion and a Deleted / history archive with per-lead restore controls.
+- Save the complete lead row and researched videos before future deletes; retain deletion/restoration timestamps as version history.
+- Allow legacy tombstones to be restored from their saved identity details so deleted leads can be recovered, while noting those older records may need research again.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.17)
 
 ### Fixed — safer follow-up greetings and resilient channel imports

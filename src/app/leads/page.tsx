@@ -8,6 +8,7 @@ import {
   Users,
   CheckCheck,
   RotateCcw,
+  History,
   Search,
   Trash2,
   X,
@@ -20,6 +21,18 @@ import { ScrollRestoreController, browserScrollEnv } from "@/lib/scroll-restore"
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
+
+interface DeletedHistoryItem {
+  id: number;
+  leadId: number | null;
+  channelName: string | null;
+  channelUrl: string | null;
+  email: string | null;
+  reason: string | null;
+  deletedAt: string;
+  restoredAt: string | null;
+  hasSnapshot: boolean;
+}
 
 interface LeadRow {
   id: number;
@@ -136,6 +149,10 @@ export default function LeadsPage() {
   const [importText, setImportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [undoArchiveIds, setUndoArchiveIds] = useState<number[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [deletedHistory, setDeletedHistory] = useState<DeletedHistoryItem[]>([]);
+  const [restoringArchiveIds, setRestoringArchiveIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restored = useRef(false);
@@ -152,6 +169,11 @@ export default function LeadsPage() {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 4000);
+  };
+  const showUndoToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 12000);
   };
 
   const refresh = useCallback(async (status = tab, query = q, lim = limit, tags = tagFilter) => {
@@ -179,6 +201,51 @@ export default function LeadsPage() {
       setLoading(false);
     }
   }, [tab, q, limit, tagFilter]);
+
+  const loadDeletedHistory = async () => {
+    const response = await fetch("/api/deleted-leads");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error ?? "Could not load deleted lead history");
+    setDeletedHistory(data.items ?? []);
+  };
+
+  const openDeletedHistory = async () => {
+    setHistoryOpen(true);
+    try {
+      await loadDeletedHistory();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not load deletion history");
+    }
+  };
+
+  const restoreArchives = async (ids: number[]) => {
+    if (!ids.length) return;
+    setRestoringArchiveIds(ids);
+    try {
+      const response = await fetch("/api/deleted-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not restore deleted leads");
+      setDeletedHistory(data.items ?? []);
+      const restored: Array<{ archiveId: number; fullSnapshot: boolean }> = data.restored ?? [];
+      setUndoArchiveIds((current) => current.filter((id) => !restored.some((item) => item.archiveId === id)));
+      const full = restored.filter((item) => item.fullSnapshot).length;
+      const basic = restored.length - full;
+      showToast(
+        `${full} lead${full === 1 ? "" : "s"} restored from full version snapshots` +
+          (basic ? ` · ${basic} older record${basic === 1 ? "" : "s"} reconstructed from saved details` : "") +
+          (data.errors?.length ? ` · ${data.errors.length} could not be restored` : "")
+      );
+      refresh();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not restore deleted leads");
+    } finally {
+      setRestoringArchiveIds([]);
+    }
+  };
 
   // --- Restore tab / filters / scroll from the previous visit -------------
   useEffect(() => {
@@ -356,15 +423,19 @@ export default function LeadsPage() {
 
   const bulkDelete = async () => {
     const ids = [...selected];
-    await fetch("/api/leads", {
+    const response = await fetch("/api/leads", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids }),
     });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      showToast(data.error ?? "Delete failed; no leads were removed");
+      return;
+    }
     setSelected(new Set());
-    showToast(
-      `${ids.length} lead${ids.length === 1 ? "" : "s"} deleted — they are tombstoned and newer batches cannot re-import them`
-    );
+    setUndoArchiveIds(data.archiveIds ?? []);
+    showUndoToast(`${data.deleted ?? ids.length} lead${(data.deleted ?? ids.length) === 1 ? "" : "s"} moved to deletion history`);
     refresh();
   };
 
@@ -409,12 +480,18 @@ export default function LeadsPage() {
   };
 
   const deleteOne = async (id: number) => {
-    await fetch(`/api/leads/${id}`, { method: "DELETE" });
+    const response = await fetch(`/api/leads/${id}`, { method: "DELETE" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      showToast(data.error ?? "Delete failed; the lead was not removed");
+      return;
+    }
     setItems((prev) => prev.filter((l) => l.id !== id));
     const next = new Set(selected);
     next.delete(id);
     setSelected(next);
-    showToast("Lead deleted — tombstoned against future batches");
+    setUndoArchiveIds(data.archiveId ? [data.archiveId] : []);
+    showUndoToast("Lead moved to deletion history");
     refresh();
   };
 
@@ -490,6 +567,7 @@ export default function LeadsPage() {
     for (const t of TABS) m[t.id] = t.id === "all" ? total : (counts[t.id] ?? 0);
     return m;
   }, [counts, total]);
+  const restorableHistoryIds = deletedHistory.filter((item) => !item.restoredAt).map((item) => item.id);
 
   return (
     <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
@@ -504,6 +582,9 @@ export default function LeadsPage() {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Btn onClick={openDeletedHistory}>
+            <History className="h-3.5 w-3.5" /> Deleted / history
+          </Btn>
           <Btn variant="accent" onClick={() => { setImportKind("video"); setImportText(""); setImportOpen(true); }}>
             <ArrowDownToLine className="h-3.5 w-3.5" /> Import video URLs
           </Btn>
@@ -997,8 +1078,75 @@ export default function LeadsPage() {
 
       {/* toast */}
       {toast && (
-        <div className="animate-fade-up fixed bottom-6 right-6 z-50 border border-white/[0.12] bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200 shadow-2xl">
-          {toast}
+        <div className="animate-fade-up fixed bottom-6 right-6 z-50 flex max-w-[min(90vw,600px)] items-center gap-4 border border-white/[0.12] bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200 shadow-2xl">
+          <span>{toast}</span>
+          {undoArchiveIds.length > 0 && (
+            <button
+              onClick={() => restoreArchives(undoArchiveIds)}
+              disabled={restoringArchiveIds.length > 0}
+              className="shrink-0 cursor-pointer text-accent hover:text-white disabled:opacity-50"
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* deleted lead archive / version history */}
+      {historyOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-void/80 p-4 backdrop-blur-sm">
+          <div className="animate-fade-up flex max-h-[85vh] w-full max-w-4xl flex-col border border-white/[0.12] bg-panel shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-500">Lead recovery</div>
+                <h2 className="mt-1 text-lg font-semibold text-white">Deleted leads · version history</h2>
+              </div>
+              <button onClick={() => setHistoryOpen(false)} className="cursor-pointer text-zinc-500 hover:text-white" aria-label="Close history">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="border-b border-white/[0.06] px-5 py-3 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Recent deletes save a full lead and researched-video snapshot. Older deleted records only have tombstone details; restoring those recreates a basic lead, which may need research again.
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {deletedHistory.length === 0 ? (
+                <div className="p-10 text-center font-mono text-[11px] text-zinc-600">No deletion history yet.</div>
+              ) : deletedHistory.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.05] px-5 py-3 last:border-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-zinc-200">{item.channelName ?? item.channelUrl ?? `Lead #${item.leadId ?? "?"}`}</div>
+                    <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">
+                      {item.email ?? "No email saved"} · {new Date(item.deletedAt).toLocaleString()} · {item.reason ?? "deleted"}
+                    </div>
+                    <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-zinc-600">
+                      {item.restoredAt ? "Restored" : item.hasSnapshot ? "Full version snapshot" : "Legacy identity-only backup"}
+                      {item.restoredAt ? ` · ${new Date(item.restoredAt).toLocaleString()}` : ""}
+                    </div>
+                  </div>
+                  {!item.restoredAt && (
+                    <Btn
+                      variant="accent"
+                      loading={restoringArchiveIds.includes(item.id)}
+                      onClick={() => restoreArchives([item.id])}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Restore
+                    </Btn>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between border-t border-white/[0.07] px-5 py-3">
+              <Btn
+                variant="accent"
+                loading={restoringArchiveIds.length > 0}
+                disabled={restorableHistoryIds.length === 0}
+                onClick={() => restoreArchives(restorableHistoryIds)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Restore all {restorableHistoryIds.length}
+              </Btn>
+              <Btn onClick={() => setHistoryOpen(false)}>Close</Btn>
+            </div>
+          </div>
         </div>
       )}
 

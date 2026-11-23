@@ -1,34 +1,43 @@
 import { describeError } from "@/lib/errors";
-import { forgetDeletedLead, listDeletedLeads } from "@/lib/deleted-leads";
+import { listDeletedLeads, restoreDeletedLead } from "@/lib/deleted-leads";
+import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
 
 /** GET /api/deleted-leads → tombstones (the deleted-lead gate) */
 export async function GET() {
   try {
-    const items = await listDeletedLeads(500);
+    const archived = await listDeletedLeads(500);
+    const items = archived.map(({ snapshot, ...item }) => ({ ...item, hasSnapshot: Boolean(snapshot) }));
     return Response.json({ items, total: items.length });
   } catch (e) {
     return Response.json({ error: describeError(e) }, { status: 500 });
   }
 }
 
-/** POST /api/deleted-leads { id } → remove a tombstone (allow re-import) */
+/** POST /api/deleted-leads { id } or { ids } → restore archived leads */
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const id = parseInt(String(body?.id ?? ""), 10);
-    if (!Number.isFinite(id)) {
-      return Response.json({ error: "A tombstone id is required." }, { status: 400 });
+    const rawIds: unknown[] = Array.isArray(body?.ids) ? body.ids : [body?.id];
+    const ids = [...new Set(rawIds.map((value) => Number.parseInt(String(value ?? ""), 10)).filter(Number.isFinite))];
+    if (!ids.length) return Response.json({ error: "At least one deleted lead id is required." }, { status: 400 });
+
+    const restored: Array<{ archiveId: number; leadId: number; fullSnapshot: boolean }> = [];
+    const errors: Array<{ archiveId: number; message: string }> = [];
+    for (const archiveId of ids) {
+      try {
+        const result = await restoreDeletedLead(archiveId);
+        restored.push({ archiveId, ...result });
+      } catch (e) {
+        errors.push({ archiveId, message: describeError(e) });
+      }
     }
-    await forgetDeletedLead(id);
-    return Response.json({ ok: true, ...(await list()) });
+    if (restored.length) scheduleSheetSync();
+    const archived = await listDeletedLeads(500);
+    const items = archived.map(({ snapshot, ...item }) => ({ ...item, hasSnapshot: Boolean(snapshot) }));
+    return Response.json({ ok: errors.length === 0, restored, errors, items, total: items.length });
   } catch (e) {
     return Response.json({ error: describeError(e) }, { status: 500 });
   }
-}
-
-async function list() {
-  const items = await listDeletedLeads(500);
-  return { items, total: items.length };
 }
