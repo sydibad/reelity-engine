@@ -105,8 +105,10 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     const leadId = parseInt(id, 10);
     if (!Number.isFinite(leadId)) return Response.json({ error: "Invalid id" }, { status: 400 });
     const [lead] = await db.select().from(leads).where(eq(leads.id, leadId));
+    let archiveId: number | null = null;
     if (lead) {
-      await rememberDeletedLead({
+      const videos = await db.select().from(leadVideos).where(eq(leadVideos.leadId, lead.id));
+      archiveId = await rememberDeletedLead({
         leadId: lead.id,
         videoId: lead.videoId,
         channelId: lead.channelId,
@@ -114,6 +116,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
         email: lead.email,
         channelName: lead.channelName,
         reason: "single delete",
+        snapshot: { lead, videos },
       });
       invalidateDeletedLeadCache();
     }
@@ -121,7 +124,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await db.delete(leads).where(eq(leads.id, leadId));
     scheduleSheetSync();
     await logActivity(`Deleted lead #${leadId}`, { level: "warn", stage: "leads" });
-    return Response.json({ deleted: true });
+    return Response.json({ deleted: true, archiveId });
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "Delete failed" },

@@ -6,8 +6,8 @@
 // sync, native discovery — consults this gate first.
 
 import { db } from "@/db";
-import { deletedLeads } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { deletedLeads, leadVideos, leads } from "@/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 export interface DeletedGateCandidate {
   videoId?: string | null;
@@ -28,9 +28,10 @@ export async function rememberDeletedLead(params: {
   email?: string | null;
   channelName?: string | null;
   reason?: string;
-}): Promise<void> {
+  snapshot?: { lead: unknown; videos: unknown[] };
+}): Promise<number | null> {
   try {
-    await db.insert(deletedLeads).values({
+    const [archived] = await db.insert(deletedLeads).values({
       leadId: params.leadId,
       videoId: params.videoId ?? null,
       channelId: params.channelId ?? null,
@@ -38,9 +39,15 @@ export async function rememberDeletedLead(params: {
       email: params.email ? params.email.trim().toLowerCase() : null,
       channelName: params.channelName ?? null,
       reason: params.reason ?? "manual delete",
-    });
+      snapshot: params.snapshot ? JSON.stringify(params.snapshot) : null,
+    }).returning({ id: deletedLeads.id });
+    return archived?.id ?? null;
   } catch (e) {
     console.error("rememberDeletedLead failed", e);
+    // If a full snapshot was requested, do not continue into a destructive
+    // delete without it. Legacy tombstones remain best-effort for compatibility.
+    if (params.snapshot) throw e;
+    return null;
   }
 }
 
@@ -63,6 +70,7 @@ async function loadTombstones() {
       email: deletedLeads.email,
     })
     .from(deletedLeads)
+    .where(isNull(deletedLeads.restoredAt))
     .limit(20_000);
 
   const videoIds = new Set<string>();
@@ -153,8 +161,87 @@ export async function listDeletedLeads(limit = 300) {
   }
 }
 
-/** Restores a tombstoned lead so a future batch may re-import it. */
-export async function forgetDeletedLead(id: number): Promise<void> {
-  await db.delete(deletedLeads).where(eq(deletedLeads.id, id));
+/**
+ * Restores the archived lead. Newer deletes have a complete row/video snapshot;
+ * older tombstones can only be reconstructed from their saved identity fields.
+ */
+export async function restoreDeletedLead(id: number): Promise<{ leadId: number; fullSnapshot: boolean }> {
+  const restored = await db.transaction(async (tx) => {
+    const [archive] = await tx
+      .select()
+      .from(deletedLeads)
+      .where(and(eq(deletedLeads.id, id), isNull(deletedLeads.restoredAt)))
+      .limit(1);
+    if (!archive) throw new Error("This deletion is no longer available to restore.");
+
+    let savedLead: Record<string, unknown> | null = null;
+    let savedVideos: Array<Record<string, unknown>> = [];
+    if (archive.snapshot) {
+      try {
+        const parsed = JSON.parse(archive.snapshot) as { lead?: unknown; videos?: unknown };
+        if (parsed.lead && typeof parsed.lead === "object" && !Array.isArray(parsed.lead)) {
+          savedLead = parsed.lead as Record<string, unknown>;
+          if (Array.isArray(parsed.videos)) {
+            savedVideos = parsed.videos.filter(
+              (video): video is Record<string, unknown> => !!video && typeof video === "object" && !Array.isArray(video)
+            );
+          }
+        }
+      } catch {
+        // Fall through to legacy reconstruction below.
+      }
+    }
+
+    const fullSnapshot = Boolean(savedLead);
+    const videoUrl = archive.channelUrl ??
+      (archive.videoId ? `https://www.youtube.com/watch?v=${archive.videoId}` :
+        archive.channelId ? `https://www.youtube.com/channel/${archive.channelId}` : null);
+    if (!savedLead && !videoUrl) {
+      throw new Error("This older deletion has no saved channel or video URL and cannot be restored automatically.");
+    }
+
+    const leadRow: Record<string, unknown> = savedLead
+      ? { ...savedLead }
+      : {
+          ...(archive.leadId ? { id: archive.leadId } : {}),
+          videoUrl: videoUrl!,
+          videoId: archive.videoId,
+          channelId: archive.channelId,
+          channelUrl: archive.channelUrl,
+          channelName: archive.channelName,
+          email: archive.email,
+          emailSource: archive.email ? "imported" : null,
+          status: "new",
+          approved: false,
+        };
+
+    for (const field of [
+      "openedAt", "clickedAt", "repliedAt", "bouncedAt", "unsubscribedAt",
+      "nextStepAt", "sentAt", "lastFollowupAt", "createdAt", "updatedAt",
+    ]) {
+      const value = leadRow[field];
+      if (typeof value === "string") {
+        const parsedDate = new Date(value);
+        leadRow[field] = Number.isNaN(parsedDate.getTime()) ? null : parsedDate;
+      }
+    }
+
+    const [inserted] = await tx
+      .insert(leads)
+      .values(leadRow as typeof leads.$inferInsert)
+      .returning({ id: leads.id });
+
+    if (savedVideos.length) {
+      await tx.insert(leadVideos).values(savedVideos.map((video) => {
+        const { id: _oldId, leadId: _oldLeadId, ...fields } = video;
+        return { ...fields, leadId: inserted.id } as typeof leadVideos.$inferInsert;
+      }));
+    }
+
+    await tx.update(deletedLeads).set({ restoredAt: new Date() }).where(eq(deletedLeads.id, id));
+    return { leadId: inserted.id, fullSnapshot };
+  });
+
   invalidateDeletedLeadCache();
+  return restored;
 }

@@ -177,7 +177,9 @@ export const deletedLeads = pgTable(
     channelName: text("channel_name"),
     leadId: integer("lead_id"), // original leads.id at delete time
     reason: text("reason"),
+    snapshot: text("snapshot"), // JSON snapshot of the full lead and its researched videos
     deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+    restoredAt: timestamp("restored_at", { withTimezone: true }),
   },
   (t) => [
     index("deleted_leads_video_idx").on(t.videoId),

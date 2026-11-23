@@ -163,7 +163,9 @@ const CREATE_TABLES: Record<string, string> = {
     "channel_name" text,
     "lead_id" integer,
     "reason" text,
-    "deleted_at" timestamp with time zone DEFAULT now() NOT NULL
+    "snapshot" text,
+    "deleted_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "restored_at" timestamp with time zone
   )`,
   inbound_messages: `CREATE TABLE IF NOT EXISTS "inbound_messages" (
     "id" serial PRIMARY KEY,
@@ -317,7 +319,9 @@ const COLUMNS: ColumnSpec[] = [
   { table: "deleted_leads", column: "channel_name", ddl: `text` },
   { table: "deleted_leads", column: "lead_id", ddl: `integer` },
   { table: "deleted_leads", column: "reason", ddl: `text` },
+  { table: "deleted_leads", column: "snapshot", ddl: `text` },
   { table: "deleted_leads", column: "deleted_at", ddl: `timestamp with time zone DEFAULT now() NOT NULL` },
+  { table: "deleted_leads", column: "restored_at", ddl: `timestamp with time zone` },
   // ---- inbound_messages
   { table: "inbound_messages", column: "gmail_message_id", ddl: `text NOT NULL` },
   { table: "inbound_messages", column: "gmail_thread_id", ddl: `text` },

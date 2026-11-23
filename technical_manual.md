@@ -731,6 +731,18 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.18 — Undo delete and lead recovery history
+
+| Check | Result |
+|---|---|
+| Delete undo | Single and bulk deletes expose an immediate Undo action and remain in Deleted / history |
+| Version snapshots | New deletes archive the complete lead row and its researched videos before removal |
+| Restore semantics | Restores saved rows/videos transactionally and keeps the archive entry with a restored timestamp |
+| Existing tombstones | Older entries without full snapshots can be rebuilt from stored channel/video/email identity; these may require research again |
+| Schema migration | `schema-check` adds nullable snapshot and restored timestamp columns on existing databases |
+
+---
+
 ### v1.17 — Follow-up greeting and channel import robustness
 
 | Check | Result |
