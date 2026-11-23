@@ -21,6 +21,7 @@ import {
   checkSendHygiene,
   getSendWindow,
   recordWarmupSend,
+  parseSenderPool,
 } from "./sending";
 import { isSuppressed } from "./suppression";
 import { scheduleSheetSync } from "./sheet-sync";
@@ -97,11 +98,13 @@ export async function followupStatus(): Promise<FollowupStatus> {
 }
 
 /** Builds the follow-up text. Short, plain, thread-aware, no tracking pixel. */
-export function buildFollowupBody(lead: Lead, step: number, senderName: string): string {
-  const name = lead.channelName ?? "there";
+export function buildFollowupBody(_lead: Lead, step: number, senderName: string): string {
+  // A YouTube channel title is not necessarily the recipient's personal name.
+  // Avoid addressing people by a brand name (or an imported/stale channel title).
+  const greeting = "Hi there,";
   if (step <= 1) {
     return [
-      `Hi ${name},`,
+      greeting,
       "",
       `Just floating this back to the top of your inbox in case it got buried.`,
       "",
@@ -111,7 +114,7 @@ export function buildFollowupBody(lead: Lead, step: number, senderName: string):
     ].join("\n");
   }
   return [
-    `Hi ${name},`,
+    greeting,
     "",
     `Last note from me on this — I'll stop here so I'm not adding to the pile.`,
     "",
@@ -178,6 +181,7 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
     result.errors.push({ leadId: 0, message: "Gmail is not connected — follow-ups cannot be sent." });
     return result;
   }
+  const senderPool = parseSenderPool(await getSetting(SETTING_KEYS.senderPool));
 
   const senderName = (await getSetting(SETTING_KEYS.senderName)) || "Alex";
   const limit = await getSendDailyLimit();
@@ -206,6 +210,15 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
         ? lead.emailSubject
         : `Re: ${lead.emailSubject}`
       : "Re: your channel";
+    const configuredSender = senderPool.find(
+      (sender) => sender.email === lead.senderEmail?.toLowerCase()
+    );
+    const followupFrom =
+      lead.senderEmail &&
+      lead.senderEmail.toLowerCase() !== gmail.email.toLowerCase() &&
+      configuredSender
+        ? { email: configuredSender.email, name: configuredSender.name }
+        : undefined;
 
     try {
       const sent = await sendThreadReply({
@@ -214,7 +227,7 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
         body: buildFollowupBody(lead, step, senderName),
         threadId: lead.gmailThreadId!,
         inReplyTo: lead.gmailMessageId,
-        from: lead.senderEmail ? { email: lead.senderEmail } : undefined,
+        from: followupFrom,
       });
       await db
         .update(leads)

@@ -245,6 +245,7 @@ export async function POST(request: Request) {
     let invalid = 0;
     let countryExcluded = 0;
     let inputDuplicates = 0;
+    const importErrors: string[] = [];
 
     if (kind === "channel") {
       const parsed = parseChannelImport(text);
@@ -257,9 +258,18 @@ export async function POST(request: Request) {
       // Keep channel lookups bounded rather than fanning out hundreds of API calls.
       for (let i = 0; i < parsed.locators.length; i += 8) {
         const batch = parsed.locators.slice(i, i + 8);
-        resolved.push(...await Promise.all(batch.map(async ({ locator, email }) => ({
+        const results = await Promise.allSettled(batch.map(async ({ locator, email }) => ({
           channel: await fetchChannelByLocator(locator, apiKey), email,
-        }))));
+        })));
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") {
+            resolved.push(result.value);
+          } else {
+            invalid++;
+            const reason = result.reason instanceof Error ? result.reason.message : "Channel lookup failed";
+            importErrors.push(`${batch[index].locator.value}: ${reason}`);
+          }
+        });
       }
       candidates = resolved.flatMap(({ channel, email }) => {
         if (channel.country && excludedCountries.has(channel.country.toUpperCase())) {
@@ -290,9 +300,10 @@ export async function POST(request: Request) {
     }
 
     if (candidates.length === 0) {
-      return Response.json({ imported: 0, duplicates: 0, deletedBlocked: 0, suppressed: 0, countryExcluded, invalid });
+      return Response.json({ imported: 0, duplicates: 0, deletedBlocked: 0, suppressed: 0, countryExcluded, invalid, importErrors });
     }
-    return Response.json(await completeImport(candidates, invalid, countryExcluded, inputDuplicates));
+    const imported = await completeImport(candidates, invalid, countryExcluded, inputDuplicates);
+    return Response.json({ ...imported, importErrors });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Import failed" }, { status: 500 });
   }

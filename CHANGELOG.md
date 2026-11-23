@@ -9,6 +9,21 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.17)
+
+### Fixed — safer follow-up greetings and resilient channel imports
+- Follow-ups no longer treat a YouTube channel title as a recipient's personal name; use a neutral greeting instead.
+- Accept common channel-tab URL suffixes such as `/videos` and `/about`, and let valid channel URLs import even when another URL in the same batch cannot be resolved. Show the first lookup error in the import result.
+
+---
+
+## [Unreleased] — 2026-11-12 (v1.16)
+
+### Fixed — preserve the connected Gmail display name
+- Omit a redundant From header when sending through the primary connected Gmail account so Gmail keeps its configured display name. Explicit alias headers still use the sender-pool display name.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.15)
 
 ### Fixed — sender rotation now changes the actual From address

@@ -14,7 +14,13 @@ import { createDraft, deleteDraft, sendMessage } from "./gmail";
 import { logActivity } from "./activity";
 import { generateTrackingToken, wrapLinks, appendPixel } from "./tracking";
 import { calculateLeadScore, detectNiche } from "./intelligence";
-import { applyFooter, checkSendHygiene, pickSender, recordWarmupSend } from "./sending";
+import {
+  applyFooter,
+  checkSendHygiene,
+  pickSender,
+  recordWarmupSend,
+  type SenderIdentity,
+} from "./sending";
 import { assignVariantForLead, variantContext, type VariantPromptContext } from "./variants";
 import { rememberTrackingLink } from "./analytics";
 import { isSuppressed } from "./suppression";
@@ -49,6 +55,14 @@ export interface StageResult {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function fromHeaderForSender(sender: SenderIdentity | null, connectedEmail: string | null) {
+  if (!sender?.useFromHeader) return undefined;
+  // Let Gmail apply its configured display name when sending from the primary
+  // account; an explicit `From: <email>` header strips that name.
+  if (connectedEmail && sender.email.toLowerCase() === connectedEmail.toLowerCase()) return undefined;
+  return { email: sender.email, name: sender.name };
+}
 
 // Preserve Gemini spacing across separate /api/pipeline calls. The dashboard
 // processes in multiple HTTP batches; a local variable would reset every call
@@ -660,7 +674,7 @@ export async function runDraft(opts: {
         to: lead.email,
         subject: lead.emailSubject,
         body: lead.emailCopy,
-        from: draftSender ?? undefined,
+        from: fromHeaderForSender(draftSender, connectedEmail),
       });
       await db
         .update(leads)
@@ -835,7 +849,7 @@ export async function runSend(opts: {
         subject: lead.emailSubject,
         body: plainBody,
         html: htmlBody,
-        from: sender ? { email: sender.email, name: sender.name } : undefined,
+        from: fromHeaderForSender(sender, connectedEmail),
       });
       const threadId = await lookupThreadId(messageId);
       if (lead.gmailDraftId) await deleteDraft(lead.gmailDraftId);

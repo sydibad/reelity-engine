@@ -450,12 +450,16 @@ export default function LeadsPage() {
             (data.deletedBlocked ? ` · ${data.deletedBlocked} previously deleted skipped` : "") +
             (data.suppressed ? ` · ${data.suppressed} suppressed skipped` : "") +
             (data.countryExcluded ? ` · ${data.countryExcluded} excluded-country skipped` : "") +
-            (data.invalid ? ` · ${data.invalid} invalid lines` : "")
+            (data.invalid ? ` · ${data.invalid} invalid lines` : "") +
+            (data.importErrors?.length ? ` · ${data.importErrors[0]}` : "")
         );
+        const needsCorrection = Boolean(data.invalid || data.importErrors?.length);
         setImportOpen(false);
-        setImportText("");
-        setTab("new");
-        refresh("new", "", limit, tagFilter);
+        if (!needsCorrection) setImportText("");
+        if (data.imported > 0) {
+          setTab("new");
+          refresh("new", "", limit, tagFilter);
+        }
       }
     } finally {
       setImporting(false);

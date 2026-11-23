@@ -174,13 +174,15 @@ export function parseChannelLocator(raw: string): ChannelLocator | null {
   }
   if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())) return null;
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length === 1 && parts[0].startsWith("@") && parts[0].length > 1) {
+  // YouTube commonly shares channel-tab URLs such as /@name/videos or
+  // /channel/UC…/about. The tab suffix does not change the channel identity.
+  if (parts[0]?.startsWith("@") && parts[0].length > 1) {
     return { kind: "handle", value: parts[0].slice(1) };
   }
-  if (parts.length === 2 && parts[0].toLowerCase() === "channel" && /^UC[\w-]{22}$/.test(parts[1])) {
+  if (parts[0]?.toLowerCase() === "channel" && /^UC[\w-]{22}$/.test(parts[1] ?? "")) {
     return { kind: "id", value: parts[1] };
   }
-  if (parts.length === 2 && parts[0].toLowerCase() === "user") return { kind: "username", value: parts[1] };
+  if (parts[0]?.toLowerCase() === "user" && parts[1]) return { kind: "username", value: parts[1] };
   return null;
 }
 
