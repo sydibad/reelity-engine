@@ -731,6 +731,28 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.17 — Follow-up greeting and channel import robustness
+
+| Check | Result |
+|---|---|
+| Follow-up recipient greeting | Uses a neutral greeting instead of assuming the channel title is a person's name |
+| Channel URL parsing | Recognizes handle, channel-ID, and legacy username routes with common tab suffixes |
+| Mixed channel import batch | A failed lookup is reported without cancelling successful channel lookups |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
+### v1.16 — Preserve Gmail account display name
+
+| Check | Result |
+|---|---|
+| Primary account sends | Do not add an explicit From header for the connected primary address; Gmail applies the account display name as before |
+| Alias sends | Keep the explicit From header for a rotated alias and its configured pool display name |
+| Follow-ups | Omit From for the primary account, and reuse the configured alias name for verified alternate senders |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
 ### v1.15 — Real Gmail sender rotation
 
 | Check | Result |

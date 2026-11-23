@@ -766,8 +766,10 @@ export default function SettingsPage() {
           <div className="p-4">
             <div className="glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               One sender per line, either{" "}
-              <span className="text-zinc-300">Alex &lt;alex@reelity.io&gt;</span> or a bare address.
-              Add each address to the connected Gmail account under Settings → Accounts and Import →{" "}
+              <span className="text-zinc-300">Reelity &lt;hello@reelity.io&gt;</span> or a bare address.
+              Use the display name before the address to choose an alias name; bare addresses use the
+              local part, and the primary account keeps its Gmail profile name. Add each address to
+              the connected Gmail account under Settings → Accounts and Import →{" "}
               <span className="text-zinc-300">Send mail as</span> and verify it first; POP alone only
               retrieves incoming mail. Prefix a line with <span className="text-zinc-300">-</span> to
               disable it. Rotation uses the sender with the fewest sends in the last 24 hours as the

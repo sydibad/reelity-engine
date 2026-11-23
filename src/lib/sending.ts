@@ -188,6 +188,8 @@ export interface SenderPoolEntry {
 export interface SenderIdentity {
   name: string;
   email: string;
+  /** True only for an explicit pool choice; primary Gmail identity uses Gmail profile defaults. */
+  useFromHeader: boolean;
 }
 
 /**
@@ -230,7 +232,7 @@ export async function pickSender(connectedEmail: string | null): Promise<SenderI
 
   if (!rotation) {
     return connectedEmail
-      ? { name: "", email: connectedEmail.toLowerCase() }
+      ? { name: "", email: connectedEmail.toLowerCase(), useFromHeader: false }
       : null;
   }
 
@@ -256,7 +258,11 @@ export async function pickSender(connectedEmail: string | null): Promise<SenderI
       bestCount = count;
     }
   }
-  return best ?? (connectedEmail ? { name: "", email: connectedEmail.toLowerCase() } : null);
+  return best
+    ? { name: best.name, email: best.email, useFromHeader: true }
+    : connectedEmail
+      ? { name: "", email: connectedEmail.toLowerCase(), useFromHeader: false }
+      : null;
 }
 
 /** Records a send in warmup_stats (used by the warm-up auto-scaler). */
