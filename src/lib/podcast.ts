@@ -89,7 +89,14 @@ export function isPodcast(name: string, titles: string[], context: PodcastEviden
 export function buildPrompt(template: string, podcast: boolean): string {
   if (podcast) {
     const body = template.replace(/^\[\[\/?PODCAST_ONLY\]\]\r?\n?/gm, "");
-    return "CONFIRMED BY THE SYSTEM: this channel IS a podcast. Do not re-check. Apply PODCAST MODE.\n\n" + body;
+    return [
+      body,
+      "",
+      "HIGHEST-PRIORITY ROUTING OVERRIDE: This lead is a podcast. This overrides any conflicting generic YouTube-growth instructions above.",
+      "Pitch Reelity's podcast production support: editing episodes, packaging them with titles/thumbnails/descriptions, and repurposing episodes into clips/Shorts for distribution.",
+      "Write that offer naturally in your own words; do not paste a canned pitch sentence or claim services that are not listed here.",
+      "Anchor the note in the supplied podcast/channel evidence. Do not pitch generic YouTube strategy, roadmaps, or unrelated creator-growth services.",
+    ].join("\n");
   }
   return template.replace(/\[\[PODCAST_ONLY\]\][\s\S]*?\[\[\/PODCAST_ONLY\]\]\r?\n?/g, "");
 }
@@ -102,18 +109,21 @@ export function assertNonPodcastTemplateSafe(template: string): void {
   }
 }
 
-export function podcastOk(email: string, podcast: boolean): boolean {
-  const low = email.toLowerCase().replace(/\u2019/g, "'");
-  const wordCheckText = textForWordChecks(email, podcast).toLowerCase().replace(/\u2019/g, "'");
-  const pitch = PITCH_PODCAST.toLowerCase();
-  if (podcast) {
-    return low.includes(pitch) &&
-      !["strategy", "strategic", "roadmap", "end to end", "connected plan"].some((word) => wordCheckText.includes(word));
-  }
-  return !low.includes(pitch);
-}
+const PODCAST_CONTEXT_IN_EMAIL = /\b(?:podcasts?|episodes?|podcast show)\b/i;
+const PODCAST_SERVICE_IN_EMAIL =
+  /\b(?:edit(?:ing|ed|or)?|clips?|shorts?|titles?|thumbnails?|descriptions?|packag(?:e|ing)|distribut(?:e|ion)|publish(?:ing)?|repurpos(?:e|ing))\b/i;
+const PODCAST_OFFER_IN_EMAIL =
+  /\bpodcasts?\b[^.!?;\n]{0,70}\b(?:edit(?:ing|ed|or)?|clips?|shorts?|titles?|thumbnails?|descriptions?|packag(?:e|ing)|distribut(?:e|ion)|publish(?:ing)?|repurpos(?:e|ing))\b|\b(?:edit(?:ing|ed|or)?|clips?|shorts?|titles?|thumbnails?|descriptions?|packag(?:e|ing)|distribut(?:e|ion)|publish(?:ing)?|repurpos(?:e|ing))\b[^.!?;\n]{0,70}\bpodcasts?\b/i;
 
-export function textForWordChecks(email: string, podcast: boolean): string {
-  // The podcast pitch sentence contains "optimize" and "reach"; exclude it from banned-word checks.
-  return podcast ? email.replace(PITCH_PODCAST, "") : email;
+/**
+ * Routing validation should check whether the offer matches the route, not
+ * demand a verbatim 200-character sentence from the model. That exact-match
+ * gate caused good podcast copy to be sent through slow retries and then
+ * incorrectly held in needs_review.
+ */
+export function podcastOk(email: string, podcast: boolean): boolean {
+  if (podcast) {
+    return PODCAST_CONTEXT_IN_EMAIL.test(email) && PODCAST_SERVICE_IN_EMAIL.test(email);
+  }
+  return !PODCAST_OFFER_IN_EMAIL.test(email) && !email.toLowerCase().includes(PITCH_PODCAST.toLowerCase());
 }

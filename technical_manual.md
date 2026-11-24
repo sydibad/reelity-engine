@@ -731,6 +731,17 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.22 — Routing review recovery
+
+| Check | Result |
+|---|---|
+| Podcast generation prompt | A high-priority podcast-specific offer overrides generic YouTube-growth prompt wording |
+| Routing validator | Checks podcast context plus at least one relevant production service; no verbatim pitch requirement or unrelated banned words |
+| Retry prompt | Requests natural route-correct wording instead of exact canned copy |
+| Manual review release | Saving non-empty edited copy clears `needs_review`, resets approval, and moves the lead to `ready` or `email_required` |
+
+---
+
 ### v1.21 — Shared pipeline status and Stop
 
 | Check | Result |

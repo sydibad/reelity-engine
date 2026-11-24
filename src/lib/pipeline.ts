@@ -30,7 +30,6 @@ import {
   buildPrompt as buildPodcastPrompt,
   isPodcast,
   podcastOk,
-  PITCH_PODCAST,
 } from "./podcast";
 import {
   DEFAULT_GEMINI_BATCH_SIZE,
@@ -626,7 +625,7 @@ export async function runGenerate(opts: {
           if (useBatching) await waitForGeminiSlot(gapMs);
           else await sleep(gapMs);
           const retryInstruction = podcast
-            ? `\n\nROUTING VALIDATION RETRY: The prior email did not pass the podcast-mode check. Include this exact sentence in the email: ${PITCH_PODCAST} Do not use these terms in the email: strategy, strategic, roadmap, end to end, connected plan. Regenerate the complete email.`
+            ? "\n\nROUTING VALIDATION RETRY: The previous email did not clearly pitch podcast production. Naturally mention the podcast or episode context and at least one relevant service such as episode editing, clips/Shorts, titles/thumbnails, descriptions, packaging, or distribution. Do not copy a canned sentence. Regenerate the complete email."
             : "\n\nROUTING VALIDATION RETRY: The prior email did not pass the routing check. Keep the positioning appropriate to the supplied channel and do not add unrelated service claims. Regenerate the complete email.";
           analysis = await analyzeOne(llm, prompt + retryInstruction);
           routingValid = podcastOk(analysis.email, podcast);
