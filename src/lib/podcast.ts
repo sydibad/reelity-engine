@@ -6,31 +6,84 @@ const EPISODE_MARKER =
 const PODCAST_FORMAT =
   /\b(?:full\s+(?:length\s+)?episode|episode|interview|conversation|roundtable|fireside\s+chat|guest|podcast)\b/i;
 const NAMED_GUEST_TITLE =
-  /\b(?:[Ww]ith|[Ff]eaturing|[Ff]eat\.?|[Ff]t\.?|[Jj]oined by)\s+\p{Lu}[\p{L}\p{M}'’.-]*(?:\s+\p{Lu}[\p{L}\p{M}'’.-]*)?/u;
+  /\b(?:with|featuring|feat\.?|ft\.?|joined by)\s+\p{Lu}[\p{L}\p{M}'’.-]*(?:\s+\p{Lu}[\p{L}\p{M}'’.-]*)?/u;
+const PODCAST_OWNER_DESCRIPTION =
+  /\b(?:my|our|the|this|new|weekly|daily)?\s*podcasts?\b|\b(?:host|co-host|cohost|producer|creator)\s+of\s+(?:the\s+)?(?:[\w'’&-]+\s+){0,5}podcasts?\b|\bepisodes?\s+(?:of|from)\s+(?:the\s+)?podcasts?\b|\b(?:listen|watch|subscribe)\s+to\s+(?:the\s+)?podcasts?\b/i;
 
-export function isPodcast(name: string, titles: string[]): boolean {
-  // An explicit channel-name or video-title mention is high-confidence evidence.
-  if (PODCAST_WORD.test(name) || titles.some((title) => PODCAST_WORD.test(title))) return true;
+export interface PodcastEvidenceContext {
+  /** Discovery stores the exact YouTube query as `youtube-search:<query>`. */
+  sourceBatch?: string | null;
+  channelDescription?: string | null;
+  sourceVideoTitle?: string | null;
+}
+
+export interface PodcastAnalysis {
+  isPodcast: boolean;
+  reasons: string[];
+  evidence: "strong" | "pattern" | "none";
+}
+
+/**
+ * Classify podcast channels from independent signals, not only their brand name.
+ * Discovery query provenance is a strong signal: a lead surfaced by a podcast-
+ * specific search should route to the podcast offer even when its channel name
+ * and episode titles omit the word "podcast".
+ */
+export function analyzePodcast(
+  name: string,
+  titles: string[],
+  context: PodcastEvidenceContext = {}
+): PodcastAnalysis {
+  const reasons: string[] = [];
+  if (PODCAST_WORD.test(name)) reasons.push("channel name identifies a podcast");
+
+  const query = (context.sourceBatch ?? "").replace(/^youtube-search\s*:\s*/i, "");
+  if (query && PODCAST_WORD.test(query)) {
+    reasons.push(`discovered from podcast-specific search: “${query.slice(0, 100)}”`);
+  }
+  if (titles.some((title) => PODCAST_WORD.test(title))) {
+    reasons.push("recent video title explicitly mentions a podcast");
+  }
+  if (context.sourceVideoTitle && PODCAST_WORD.test(context.sourceVideoTitle)) {
+    reasons.push("qualifying video title explicitly mentions a podcast");
+  }
+  if (context.channelDescription && PODCAST_OWNER_DESCRIPTION.test(context.channelDescription)) {
+    reasons.push("channel description presents an owned podcast or episode series");
+  }
+  if (reasons.length) return { isPodcast: true, reasons: reasons.slice(0, 3), evidence: "strong" };
 
   // Ignore empty titles; incomplete metadata should not dilute the evidence.
   const usableTitles = titles.map((title) => title.trim()).filter(Boolean);
-  if (usableTitles.length === 0) return false;
+  if (usableTitles.length === 0) return { isPodcast: false, reasons: [], evidence: "none" };
 
   const episodeCount = usableTitles.filter((title) => EPISODE_MARKER.test(title)).length;
-  // Three numbered episodes is strong evidence even when clips/Shorts dilute
-  // the title ratio. Two is enough when episodes make up a substantial share
-  // of a small recent sample (common on newer or low-volume shows).
+  // Repeated episode numbering is a strong format signal, even when Shorts or
+  // clips dilute a small sample of recent titles.
   if (episodeCount >= 3 || (episodeCount >= 2 && episodeCount / usableTitles.length >= 0.4)) {
-    return true;
+    return {
+      isPodcast: true,
+      reasons: [`${episodeCount} recent titles use recurring episode numbering`],
+      evidence: "pattern",
+    };
   }
 
-  // Many shows use guest/interview titles without numbering every episode.
-  // Recognize repeated guest names and guest-oriented formats; one isolated
-  // interview or an incidental "with" title is not enough on its own.
+  // Many shows title episodes as interviews/conversations without episode numbers.
   const formatCount = usableTitles.filter(
     (title) => PODCAST_FORMAT.test(title) || NAMED_GUEST_TITLE.test(title)
   ).length;
-  return formatCount >= 3 && formatCount / usableTitles.length >= 0.3;
+  if (formatCount >= 3 && formatCount / usableTitles.length >= 0.3) {
+    return {
+      isPodcast: true,
+      reasons: [`${formatCount} recent titles repeatedly use interview/guest episode formats`],
+      evidence: "pattern",
+    };
+  }
+
+  return { isPodcast: false, reasons: [], evidence: "none" };
+}
+
+export function isPodcast(name: string, titles: string[], context: PodcastEvidenceContext = {}): boolean {
+  return analyzePodcast(name, titles, context).isPodcast;
 }
 
 export function buildPrompt(template: string, podcast: boolean): string {

@@ -1,17 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Play, Square, Zap, ChevronRight } from "lucide-react";
 import { Btn, cx, ProgressBar } from "@/components/ui";
-import type { StageResultPayload, StatsPayload } from "@/lib/constants";
-
-interface RunningState {
-  stage: string;
-  label: string;
-  done: number;
-  totalAtStart: number;
-  failed: number;
-}
+import type { StatsPayload } from "@/lib/constants";
+import {
+  getPipelineRunnerServerSnapshot,
+  getPipelineRunnerSnapshot,
+  registerPipelineRefresh,
+  startFullPipeline,
+  startPipelineStage,
+  stopPipeline,
+  subscribePipelineRunner,
+} from "@/lib/pipeline-runner";
 
 const STAGES = [
   {
@@ -66,79 +67,20 @@ export function RunControls({
   stats: StatsPayload | null;
   onRefresh: () => Promise<void> | void;
 }) {
-  const [running, setRunning] = useState<RunningState | null>(null);
-  const [lastErrors, setLastErrors] = useState<string[]>([]);
-  const stopRef = useRef(false);
+  const { run, running, lastErrors } = useSyncExternalStore(
+    subscribePipelineRunner,
+    getPipelineRunnerSnapshot,
+    getPipelineRunnerServerSnapshot
+  );
 
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  useEffect(() => registerPipelineRefresh(onRefresh), [onRefresh]);
 
-  const runLoop = async (stage: string, label: string): Promise<boolean> => {
-    const eligibleStart =
-      STAGES.find((s) => s.id === stage)?.eligible(stats) ?? 0;
-    setRunning({ stage, label, done: 0, totalAtStart: Math.max(eligibleStart, 1), failed: 0 });
-    setLastErrors([]);
-
-    let hardFail = false;
-    // loop batches until nothing remains
-    for (let i = 0; i < 500; i++) {
-      if (stopRef.current) break;
-      let data: StageResultPayload | null = null;
-      try {
-        const res = await fetch("/api/pipeline", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stage }),
-        });
-        data = await res.json();
-        if (!res.ok) {
-          setLastErrors([data && (data as { error?: string }).error ? String((data as { error?: string }).error) : "Pipeline request failed"]);
-          hardFail = true;
-          break;
-        }
-      } catch {
-        setLastErrors(["Network error while running the pipeline."]);
-        hardFail = true;
-        break;
-      }
-      if (!data) break;
-
-      setRunning((r) =>
-        r
-          ? {
-              ...r,
-              done: r.done + (data?.processed ?? 0),
-              failed: r.failed + (data?.failed ?? 0),
-            }
-          : r
-      );
-      if (data.errors?.length) {
-        setLastErrors((prev) =>
-          [...prev, ...data!.errors.map((e) => `#${e.leadId}: ${e.message}`)].slice(-4)
-        );
-      }
-      await onRefresh();
-      if (data.limitReached) break;
-      if ((data.remaining ?? 0) === 0 || (data.processed ?? 0) === 0) break;
-      await sleep(500);
-    }
-    return !hardFail;
+  const start = (stage: string, label: string) => {
+    const eligible = STAGES.find((item) => item.id === stage)?.eligible(stats) ?? 0;
+    startPipelineStage(stage, label, eligible);
   };
 
-  const start = async (stage: string, label: string) => {
-    stopRef.current = false;
-    await runLoop(stage, label);
-    setRunning(null);
-    await onRefresh();
-  };
-
-  const startFull = async () => {
-    stopRef.current = false;
-    setRunning({ stage: "full", label: "Full pipeline", done: 0, totalAtStart: Math.max(stats?.counts.new ?? 0, 1), failed: 0 });
-    await runLoop("research", "Research");
-    if (!stopRef.current) await runLoop("generate", "Analyze + Write");
-    setRunning(null);
-    await onRefresh();
-  };
+  const startFull = () => startFullPipeline(stats);
 
   const integrationOk = (needs: string) =>
     stats?.integrations
@@ -195,10 +137,10 @@ export function RunControls({
               <Btn
                 variant={isRunning ? "danger" : "ghost"}
                 className="mt-3 w-full"
-                disabled={!ready || (Boolean(running) && !isRunning)}
+                disabled={!ready || (Boolean(running) && !isRunning) || (isRunning && run?.status === "stopping")}
                 onClick={() => {
                   if (isRunning) {
-                    stopRef.current = true;
+                    stopPipeline();
                   } else {
                     void start(stage.id, stage.label);
                   }
@@ -206,7 +148,7 @@ export function RunControls({
               >
                 {isRunning ? (
                   <>
-                    <Square className="h-3 w-3" /> Stop
+                    <Square className="h-3 w-3" /> {run?.status === "stopping" ? "Stopping…" : "Stop"}
                   </>
                 ) : (
                   <>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import "./mobile-responsive.css";
 import { Sidebar } from "@/components/sidebar";
+import { PipelineRunIndicator } from "@/components/pipeline-run-indicator";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
@@ -36,7 +37,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="ambient-vignette" aria-hidden />
           <div className="noise-overlay" aria-hidden />
           <Sidebar />
-          <main className="app-main relative z-10 ml-60 min-h-screen">{children}</main>
+          <main className="app-main relative z-10 ml-60 min-h-screen">
+            <PipelineRunIndicator />
+            {children}
+          </main>
         </ThemeProvider>
       </body>
     </html>

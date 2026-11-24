@@ -257,7 +257,7 @@ export async function runDiscovery(
     );
 
     // Search each query. Record which query found every video for provenance.
-    const videoQuery = new Map<string, string>();
+    const videoQuery = new Map<string, Set<string>>();
     for (const query of cfg.queries) {
       let pageToken: string | undefined;
       let collected = 0;
@@ -276,7 +276,11 @@ export async function runDiscovery(
           relevanceLanguage: cfg.relevanceLanguage || undefined,
         });
         result.searchCalls++;
-        for (const id of page.videoIds) if (!videoQuery.has(id)) videoQuery.set(id, query);
+        for (const id of page.videoIds) {
+          const queries = videoQuery.get(id) ?? new Set<string>();
+          queries.add(query);
+          videoQuery.set(id, queries);
+        }
         collected += page.videoIds.length;
         if (!page.nextPageToken || page.videoIds.length === 0) break;
         pageToken = page.nextPageToken;
@@ -284,6 +288,13 @@ export async function runDiscovery(
     }
 
     const videos = await fetchVideosByIds([...videoQuery.keys()], apiKey);
+    const queriesByChannel = new Map<string, Set<string>>();
+    for (const video of videos) {
+      if (!video.channelId) continue;
+      const channelQueries = queriesByChannel.get(video.channelId) ?? new Set<string>();
+      for (const query of videoQuery.get(video.videoId) ?? []) channelQueries.add(query);
+      queriesByChannel.set(video.channelId, channelQueries);
+    }
     result.videosScanned = videos.length;
     result.shortsRejected = cfg.excludeShorts
       ? videos.filter((v) => v.isShort).length
@@ -321,7 +332,7 @@ export async function runDiscovery(
       candidates.push({
         video,
         channel,
-        query: videoQuery.get(video.videoId) ?? "",
+        query: [...(queriesByChannel.get(channel.channelId) ?? [])].join(" | "),
       });
     }
 
