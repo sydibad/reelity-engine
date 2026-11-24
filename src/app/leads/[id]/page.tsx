@@ -375,7 +375,7 @@ export default function LeadDetailPage() {
       )}
       {lead.error && (
         <div className="mt-4 border border-danger/40 bg-danger/10 px-4 py-2.5 font-mono text-[11px] text-danger">
-          {lead.error}
+          {lead.error}{lead.status === "needs_review" ? " Edit the message and use Save & clear review; then approve it again before drafting or sending." : ""}
         </div>
       )}
 
@@ -829,11 +829,19 @@ export default function LeadDetailPage() {
                 <Btn
                   variant="lime"
                   onClick={async () => {
-                    await patch({ email, emailSubject: subject, emailCopy: copy });
-                    note("Saved");
+                    const wasNeedsReview = lead.status === "needs_review";
+                    try {
+                      const updated = await patch({ email, emailSubject: subject, emailCopy: copy });
+                      if (!updated) throw new Error("The server did not confirm the save.");
+                      note(wasNeedsReview
+                        ? "Review accepted. Copy saved; approve it before drafting or sending."
+                        : "Saved");
+                    } catch (error) {
+                      note(error instanceof Error ? error.message : "Could not save changes.");
+                    }
                   }}
                 >
-                  <Save className="h-3.5 w-3.5" /> Save edits
+                  <Save className="h-3.5 w-3.5" /> {lead.status === "needs_review" ? "Save & clear review" : "Save edits"}
                 </Btn>
               </div>
               {lead.videoUrl && (

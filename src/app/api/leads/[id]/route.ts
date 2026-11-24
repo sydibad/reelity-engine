@@ -70,6 +70,15 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
     if (typeof body.emailSubject === "string") patch.emailSubject = body.emailSubject;
     if (typeof body.emailCopy === "string") patch.emailCopy = body.emailCopy;
+    if (current.status === "needs_review" && typeof body.emailCopy === "string") {
+      const hasCopy = body.emailCopy.trim().length > 0;
+      const effectiveEmail = typeof body.email === "string" ? body.email.trim() : current.email;
+      // Saving a manually reviewed edit is the explicit release action. Require
+      // the user to re-approve the copy before it can be drafted or sent.
+      patch.status = hasCopy ? (effectiveEmail ? "ready" : "email_required") : "researched";
+      patch.approved = false;
+      patch.error = null;
+    }
     if (typeof body.approved === "boolean") patch.approved = body.approved;
     if (Object.hasOwn(body, "podcastMode")) {
       if (body.podcastMode !== null && typeof body.podcastMode !== "boolean") {
@@ -88,6 +97,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
 
     await db.update(leads).set(patch).where(eq(leads.id, leadId));
+    if (current.status === "needs_review" && typeof body.emailCopy === "string" && body.emailCopy.trim()) {
+      await logActivity(`Manual routing review accepted for ${current.channelName ?? `lead #${leadId}`}`, {
+        leadId,
+        level: "info",
+        stage: "generate",
+      });
+    }
     scheduleSheetSync();
     const updated = (await db.select().from(leads).where(eq(leads.id, leadId)))[0];
     return Response.json({ lead: updated });

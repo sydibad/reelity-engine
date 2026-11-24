@@ -9,6 +9,15 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.22)
+
+### Fixed — prevent routing review from trapping edited leads
+- Replace the brittle exact-sentence podcast validator with a semantic route check for podcast context plus a relevant production service; remove unrelated banned-word checks that generated false review flags.
+- Add a highest-priority podcast offer override to the generation prompt and make retries request natural, relevant wording rather than a verbatim pitch.
+- Saving the edited copy on a `needs_review` lead now records manual acceptance, clears the review error, returns it to the appropriate ready/email-needed state, and revokes approval so the user can review and approve it again.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.21)
 
 ### Added — shared pipeline status and Stop across devices
