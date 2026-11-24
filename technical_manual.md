@@ -731,6 +731,39 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 ---
 
+### v1.21 — Shared pipeline status and Stop
+
+| Check | Result |
+|---|---|
+| Shared run state | Active stage, progress, errors, stop request, and timestamps are persisted in the shared settings database row |
+| Cross-tab/device Stop | Any app view can request Stop; active clients see the same state and the runner ends after its current API batch |
+| Concurrent starts | An advisory transaction lock prevents a second browser/device from starting a duplicate run |
+| Abandoned client | Heartbeat expiry marks a disconnected run interrupted instead of leaving a permanent false-running state |
+
+---
+
+### v1.20 — Podcast routing evidence
+
+| Check | Result |
+|---|---|
+| Discovery provenance | Automatic routing reads all YouTube queries that surfaced the channel; podcast-specific query terms are a strong podcast signal |
+| Channel evidence | Detection also considers channel names/descriptions, qualifying video titles, recurring episode numbering, and repeated guest/interview formats |
+| Lead detail transparency | Automatic mode shows the evidence that produced its classification |
+| Manual routing override | Explicit per-lead podcast/standard selection continues to take precedence |
+| Typecheck and production build | `npm run typecheck` and `npm run build` clean |
+
+---
+
+### v1.19 — Persistent pipeline controls across navigation
+
+| Check | Result |
+|---|---|
+| Shared task state | Pipeline stage, progress, errors, and cooperative Stop state live in a client-side singleton rather than the mounted control component |
+| In-app navigation | Leaving and returning to the Command Center reattaches controls to the existing run instead of showing a false idle state |
+| Background batch refresh | Any mounted Command Center view is refreshed as batches complete; the task continues if no view is mounted |
+
+---
+
 ### v1.18 — Undo delete and lead recovery history
 
 | Check | Result |

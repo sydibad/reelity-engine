@@ -9,6 +9,32 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.21)
+
+### Added — shared pipeline status and Stop across devices
+- Persist the active pipeline run and progress in the shared database; poll and display it across tabs/devices and all app pages.
+- Stop requests are server-backed so any connected tab/device can request a cooperative stop after the current batch.
+- Prevent concurrent pipeline starts and mark abandoned runs interrupted after heartbeat expiry.
+
+---
+
+## [Unreleased] — 2026-11-12 (v1.20)
+
+### Improved — podcast routing uses discovery and channel evidence
+- Route leads found by podcast-specific YouTube discovery queries to podcast mode, even when the channel brand and episode titles omit the word “podcast”.
+- Preserve all queries that surfaced a channel and combine them with channel-description, qualifying-video, and repeated episode/interview patterns for automatic detection.
+- Show the evidence behind automatic routing on each lead; manual per-lead overrides still take precedence.
+
+---
+
+## [Unreleased] — 2026-11-12 (v1.19)
+
+### Fixed — keep pipeline controls alive across navigation
+- Move pipeline run state, progress, and cooperative Stop handling into a shared client-side runner so unmounting the dashboard controls while navigating between app pages does not reset the running indicator or stop action.
+- Re-mounted command controls reattach to the active task and refresh registered dashboard views as batches complete.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.18)
 
 ### Added — undo deletion and lead recovery history

@@ -25,7 +25,7 @@ import { Btn, cx, Panel, PanelHeader, StatusPill, Toggle } from "@/components/ui
 import { tagChipStyle, type TagColorMap } from "@/lib/tag-colors";
 import { formatDuration, formatNumber, timeAgo } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
-import { isPodcast } from "@/lib/podcast";
+import { analyzePodcast } from "@/lib/podcast";
 
 interface LeadDetail {
   id: number;
@@ -57,6 +57,7 @@ interface LeadDetail {
   contentMix: string | null;
   sourceVideoTitle: string | null;
   sourceVideoViews: number | null;
+  sourceBatch: string | null;
   aiQualified: boolean | null;
   aiOpportunity: string | null;
   aiReason: string | null;
@@ -282,7 +283,12 @@ export default function LeadDetailPage() {
     );
   }
 
-  const autoPodcast = isPodcast(lead.channelName ?? "", videos.map((video) => video.title ?? ""));
+  const autoRouting = analyzePodcast(lead.channelName ?? "", videos.map((video) => video.title ?? ""), {
+    sourceBatch: lead.sourceBatch,
+    channelDescription: lead.channelDescription,
+    sourceVideoTitle: lead.sourceVideoTitle,
+  });
+  const autoPodcast = autoRouting.isPodcast;
   const effectivePodcast = lead.podcastMode ?? autoPodcast;
   const canDraft = lead.approved && lead.status === "ready" && Boolean(email);
   const canSend = lead.approved && ["ready", "drafted"].includes(lead.status) && Boolean(email);
@@ -527,6 +533,9 @@ export default function LeadDetailPage() {
                     {lead.podcastMode === null
                       ? `Auto-detected as ${autoPodcast ? "podcast" : "standard"}. Override this per lead if needed.`
                       : `Manual override active: ${effectivePodcast ? "podcast" : "standard"}.`}{" "}
+                    {lead.podcastMode === null && autoRouting.reasons.length > 0 && (
+                      <span className="text-zinc-500">Evidence: {autoRouting.reasons.join(" · ")}.</span>
+                    )}{" "}
                     Choose a mode, then use Regenerate above to apply it to the email.
                   </p>
                 </div>
