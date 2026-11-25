@@ -9,6 +9,14 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.23)
+
+### Added — replaceable route-specific email PDFs and click-tracking diagnostics
+- Upload, replace, or remove podcast and standard YouTube offer PDFs from Settings; files persist in Postgres settings and are attached to matching Gmail drafts and sends using the existing route override/auto-classifier.
+- Add a full click-path test in Settings that checks Worker health, link registration, redirect destination, and event ingestion without sending an email.
+- Log send-time URL wrapping failures, and calculate the click funnel from stored non-automated Worker click events so early clicks are not lost to the protected 30-second timestamp guard.
+
+---
 ## [Unreleased] — 2026-11-12 (v1.22)
 
 ### Fixed — prevent routing review from trapping edited leads

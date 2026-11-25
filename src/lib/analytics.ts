@@ -250,6 +250,25 @@ export async function computeAnalytics(params: URLSearchParams): Promise<Analyti
     );
   const possibleOpens = possibleRows[0]?.c ?? 0;
 
+  // Use the stored non-automated events for clicks, not only clicked_at. The
+  // protected sync intentionally avoids setting clicked_at for clicks in the
+  // first 30s; these real Worker events should still appear in the funnel.
+  const clickRows = await db
+    .select({ c: sql<number>`count(distinct ${trackingEvents.token})::int` })
+    .from(trackingEvents)
+    .innerJoin(leads, eq(leads.trackingToken, trackingEvents.token))
+    .where(
+      and(
+        eq(trackingEvents.type, "click"),
+        eq(trackingEvents.isProxy, false),
+        isNotNull(leads.sentAt),
+        gte(leads.sentAt, range.from),
+        lte(leads.sentAt, range.to),
+        gte(trackingEvents.ts, leads.sentAt)
+      )
+    );
+  const clicked = clickRows[0]?.c ?? 0;
+
   // Cross-check against inbound_messages so leads imported before reply
   // tracking existed still show their replies.
   const [inboundCounts] = await db
@@ -277,7 +296,7 @@ export async function computeAnalytics(params: URLSearchParams): Promise<Analyti
   const funnel: Funnel = {
     sent,
     opened: f?.opened ?? 0,
-    clicked: f?.clicked ?? 0,
+    clicked,
     replied,
     bounced,
     unsubscribed: f?.unsubscribed ?? 0,
@@ -285,7 +304,7 @@ export async function computeAnalytics(params: URLSearchParams): Promise<Analyti
     outOfOffice: inboundCounts?.ooo ?? f?.ooo ?? 0,
     possibleOpens,
     openRate: pct(f?.opened ?? 0, sent),
-    clickRate: pct(f?.clicked ?? 0, sent),
+    clickRate: pct(clicked, sent),
     replyRate: pct(replied, sent),
     bounceRate: pct(bounced, sent),
     unsubscribeRate: pct(f?.unsubscribed ?? 0, sent),

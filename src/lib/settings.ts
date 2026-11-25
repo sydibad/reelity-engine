@@ -45,6 +45,8 @@ export const SETTING_KEYS = {
   trackingSyncCursor: "TRACKING_SYNC_CURSOR",
   openTrackingEnabled: "OPEN_TRACKING_ENABLED",
   clickTrackingEnabled: "CLICK_TRACKING_ENABLED",
+  podcastOfferPdf: "PODCAST_OFFER_PDF",
+  standardOfferPdf: "STANDARD_OFFER_PDF",
   // Public origin of this app — used to build the opt-out link in the footer.
   publicUrl: "PUBLIC_APP_URL",
   // Reply / bounce polling through the existing Gmail OAuth

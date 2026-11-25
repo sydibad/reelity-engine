@@ -337,8 +337,12 @@ shared credits.
 - **Scopes**: `gmail.compose`, `gmail.send`, `gmail.readonly`.
 - **Tokens**: stored in `settings.GMAIL_TOKENS` as JSON, refreshed automatically 60 s before
   expiry. The granted `scope` string is persisted for the reconnect check.
-- **MIME**: multipart/alternative (plain + HTML) when open tracking is on; plain text otherwise.
-  Subjects are RFC 2047 base64-encoded.
+- **MIME**: plain text or multipart/alternative (plain + HTML) when open tracking is on. When a
+  route-specific offer PDF is configured, messages use multipart/mixed around that body and include
+  the PDF as a base64 attachment. Subjects are RFC 2047 base64-encoded.
+- Podcast and standard YouTube PDFs are uploaded/replaced in Settings, stored as base64 in the
+  Postgres `settings` table (8 MB maximum per PDF), and attached to both Gmail drafts and sends.
+  The same per-lead podcast override/auto-classification used for email generation selects the file.
 - **`sendMessage`** returns the message id only; the pipeline reads the message back once to
   capture `threadId` for reply matching.
 
@@ -353,7 +357,11 @@ shared credits.
   bearer-authenticated.
 
 `src/lib/tracking.ts` pulls events with a cursor (`TRACKING_SYNC_CURSOR`) and updates
-`opened_at` / `clicked_at` (skipping proxy hits and hits < 30 s after the send).
+`opened_at` / `clicked_at` (skipping proxy hits and hits < 30 s after the send). The click funnel
+also counts distinct, non-automated click events from `tracking_events`, joined to sent leads, so
+clicks inside that timestamp guard remain visible. Settings → “Test full click path” checks Worker
+health, authenticated link registration, redirect target, and that the click event reaches Postgres;
+it sends no email. Send activity warns if configured click tracking fails to wrap message URLs.
 
 ---
 

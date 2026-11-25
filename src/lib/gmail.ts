@@ -7,6 +7,7 @@ import {
   setSetting,
   SETTING_KEYS,
 } from "./settings";
+import type { MailAttachment } from "./mail-attachments";
 
 /** The readonly scope is what reply / bounce / unsubscribe polling needs. */
 export const REPLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -169,6 +170,7 @@ function buildMime(params: {
   body: string;
   html?: string;
   from?: GmailFrom;
+  attachments?: MailAttachment[];
 }): string {
   const subjectB64 = Buffer.from(params.subject, "utf-8").toString("base64");
   const headers = [
@@ -177,6 +179,51 @@ function buildMime(params: {
     "MIME-Version: 1.0",
   ];
   if (params.from) headers.unshift(`From: ${formatGmailFrom(params.from)}`);
+
+  if (params.attachments?.length) {
+    const mixedBoundary = `reelity_mixed_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const alternativeBoundary = `reelity_alt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    headers.push(`Content-Type: multipart/mixed; boundary="${mixedBoundary}"`);
+    const parts: string[] = [...headers, "", `--${mixedBoundary}`];
+    if (params.html) {
+      parts.push(
+        `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+        "",
+        `--${alternativeBoundary}`,
+        'Content-Type: text/plain; charset="UTF-8"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from(params.body, "utf-8").toString("base64"),
+        `--${alternativeBoundary}`,
+        'Content-Type: text/html; charset="UTF-8"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from(params.html, "utf-8").toString("base64"),
+        `--${alternativeBoundary}--`
+      );
+    } else {
+      parts.push(
+        'Content-Type: text/plain; charset="UTF-8"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from(params.body, "utf-8").toString("base64")
+      );
+    }
+    for (const attachment of params.attachments) {
+      const safeName = attachment.filename.replace(/["\\\r\n]/g, "_");
+      const base64 = attachment.data.toString("base64").replace(/.{1,76}/g, "$&\r\n").trimEnd();
+      parts.push(
+        `--${mixedBoundary}`,
+        `Content-Type: ${attachment.contentType}; name="${safeName}"`,
+        "Content-Transfer-Encoding: base64",
+        `Content-Disposition: attachment; filename="${safeName}"`,
+        "",
+        base64
+      );
+    }
+    parts.push(`--${mixedBoundary}--`);
+    return Buffer.from(parts.join("\r\n"), "utf-8").toString("base64url");
+  }
 
   if (params.html) {
     // Multipart/alternative: plain text + HTML. The HTML part contains the
@@ -243,6 +290,7 @@ export async function createDraft(params: {
   body: string;
   html?: string;
   from?: GmailFrom;
+  attachments?: MailAttachment[];
 }): Promise<string> {
   const { token } = await getValidAccessToken();
   const raw = buildMime(params);
@@ -259,6 +307,7 @@ export async function sendMessage(params: {
   body: string;
   html?: string;
   from?: GmailFrom;
+  attachments?: MailAttachment[];
 }): Promise<string> {
   const { token } = await getValidAccessToken();
   const raw = buildMime(params);

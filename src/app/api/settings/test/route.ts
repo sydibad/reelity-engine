@@ -4,6 +4,10 @@ import { testGmail } from "@/lib/gmail";
 import { DEFAULT_GEMINI_MODEL, getSetting, SETTING_KEYS } from "@/lib/settings";
 import { getLLMConfig, testLocalLLM } from "@/lib/llm";
 import { testReplyScope } from "@/lib/gmail-poll";
+import { generateTrackingToken, syncTrackingEvents } from "@/lib/tracking";
+import { db } from "@/db";
+import { trackingEvents } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -47,6 +51,60 @@ export async function POST(request: Request) {
     if (service === "replies") {
       const detail = await testReplyScope();
       return Response.json({ ok: true, detail });
+    }
+
+    if (service === "tracking") {
+      const rawDomain = await getSetting(SETTING_KEYS.trackingDomain);
+      const apiKey = await getSetting(SETTING_KEYS.trackingApiKey);
+      if (!rawDomain || !apiKey) throw new Error("Save both the tracking domain and Worker API key first.");
+      const base = rawDomain.trim().replace(/\/+$/, "");
+
+      const health = await fetch(`${base}/health`, { signal: AbortSignal.timeout(10_000) });
+      if (!health.ok) throw new Error(`Worker health check returned HTTP ${health.status} at ${base}/health.`);
+      const healthJson = await health.json().catch(() => null);
+      if (!healthJson?.ok) throw new Error("Worker /health responded, but its D1 database is not healthy.");
+
+      const token = generateTrackingToken();
+      const linkId = `test_${Date.now()}`;
+      const destination = "https://example.com/reelity-click-test";
+      const registration = await fetch(`${base}/api/links`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ token, linkid: linkId, url: destination }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!registration.ok) {
+        const detail = await registration.text().catch(() => "");
+        throw new Error(`Worker rejected link registration (HTTP ${registration.status}): ${detail.slice(0, 180)}`);
+      }
+
+      const redirect = await fetch(`${base}/c/${token}/${linkId}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      const location = redirect.headers.get("location");
+      if (redirect.status < 300 || redirect.status >= 400 || !location || new URL(location).toString() !== destination) {
+        throw new Error(`Link registration succeeded, but the test link did not redirect to its destination (HTTP ${redirect.status}).`);
+      }
+
+      // Worker events are written in waitUntil() after returning the redirect.
+      let event: { isProxy: boolean | null } | undefined;
+      for (let attempt = 0; attempt < 4 && !event; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await syncTrackingEvents();
+        [event] = await db
+          .select({ isProxy: trackingEvents.isProxy })
+          .from(trackingEvents)
+          .where(eq(trackingEvents.token, token))
+          .limit(1);
+      }
+      if (!event) {
+        throw new Error("Worker health, link registration, and redirect passed, but no click event reached the app database. Check the Worker's event logging and the app scheduler/database connection.");
+      }
+      return Response.json({
+        ok: true,
+        detail: `Worker health ✓ · link registration ✓ · redirect ✓ · click event synced${event.isProxy ? " (classified as automated by Worker)" : ""}.`,
+      });
     }
 
     if (service === "hunter") {
