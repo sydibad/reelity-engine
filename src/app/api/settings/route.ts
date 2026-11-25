@@ -15,6 +15,7 @@ import {
 import { logActivity } from "@/lib/activity";
 import { getVariants } from "@/lib/variants";
 import { hasReplyScope } from "@/lib/gmail";
+import { getOfferAttachmentMetadata } from "@/lib/mail-attachments";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,7 @@ export async function GET() {
       gmailReplyScope: tokensRaw ? await hasReplyScope() : false,
       gmailNeedsReconnect: Boolean(tokensRaw) && !(await hasReplyScope()),
       variants,
+      offerAttachments: await getOfferAttachmentMetadata(),
       values: {
         [SETTING_KEYS.geminiModel]: all[SETTING_KEYS.geminiModel] || DEFAULT_GEMINI_MODEL,
         [SETTING_KEYS.senderName]: all[SETTING_KEYS.senderName] || "Alex",

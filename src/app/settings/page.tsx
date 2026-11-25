@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import {
   CheckCircle2,
   CircleAlert,
   Clapperboard,
+  FileUp,
   Loader2,
   Mail,
   MailCheck,
@@ -32,7 +33,15 @@ interface VariantDefinition {
   enabled: boolean;
 }
 
+interface OfferAttachmentMeta {
+  filename: string;
+  size: number;
+}
+
+type OfferRoute = "podcast" | "standard";
+
 interface SettingsPayload {
+  offerAttachments?: Record<OfferRoute, OfferAttachmentMeta | null>;
   secrets: Record<string, string | null>;
   gmailConnected: boolean;
   gmailEmail: string | null;
@@ -137,6 +146,8 @@ export default function SettingsPage() {
   const [flash, setFlash] = useState<string | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [uploadingOffer, setUploadingOffer] = useState<OfferRoute | null>(null);
+  const [offerAttachments, setOfferAttachments] = useState<Record<OfferRoute, OfferAttachmentMeta | null>>({ podcast: null, standard: null });
   const [redirectUri, setRedirectUri] = useState("");
   const [defaultPrompt, setDefaultPrompt] = useState("");
 
@@ -171,6 +182,7 @@ export default function SettingsPage() {
     const res = await fetch("/api/settings");
     const d = await res.json();
     setData(d);
+    setOfferAttachments(d.offerAttachments ?? { podcast: null, standard: null });
     setDefaultPrompt(d.values[K.prompt] ?? "");
     setVariants(d.variants ?? {});
     setForm((f) => ({
@@ -234,6 +246,50 @@ export default function SettingsPage() {
   }, []);
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  const uploadOfferPdf = async (route: OfferRoute, event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadingOffer(route);
+    try {
+      const body = new FormData();
+      body.set("route", route);
+      body.set("file", file);
+      const res = await fetch("/api/settings/attachments", { method: "POST", body });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "PDF upload failed.");
+      await load();
+      setFlash(`${route === "podcast" ? "Podcast" : "Standard YouTube"} PDF saved. New drafts and sends will use it.`);
+    } catch (error) {
+      setFlash(error instanceof Error ? error.message : "PDF upload failed.");
+    } finally {
+      setUploadingOffer(null);
+      setTimeout(() => setFlash(null), 6000);
+    }
+  };
+
+  const removeOfferPdf = async (route: OfferRoute) => {
+    const label = route === "podcast" ? "podcast" : "standard YouTube";
+    if (!window.confirm(`Remove the ${label} offer PDF?`)) return;
+    setUploadingOffer(route);
+    try {
+      const res = await fetch("/api/settings/attachments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ route }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not remove the PDF.");
+      await load();
+      setFlash(`${route === "podcast" ? "Podcast" : "Standard YouTube"} PDF removed.`);
+    } catch (error) {
+      setFlash(error instanceof Error ? error.message : "Could not remove the PDF.");
+    } finally {
+      setUploadingOffer(null);
+      setTimeout(() => setFlash(null), 6000);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -1033,9 +1089,58 @@ export default function SettingsPage() {
               {toggleRow("Open tracking", "1x1 pixel in the HTML part", K.openTracking)}
               {toggleRow("Click tracking", "wraps links via the Worker", K.clickTracking)}
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Btn onClick={() => test("tracking")} loading={testing === "tracking"}>
+                <Zap className="h-3.5 w-3.5" /> Test full click path
+              </Btn>
+              <span className="font-mono text-[10px] text-zinc-600">Creates and follows a test redirect; no email is sent.</span>
+            </div>
+            <TestResult result={testResults.tracking ?? null} />
             <div className="mt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
               Scanner and proxy opens are recorded separately and shown as “possible opens” — they
               are excluded from the main open rate.
+            </div>
+          </div>
+        </Panel>
+
+        {/* Route-specific offer PDFs */}
+        <Panel>
+          <PanelHeader title="Offer PDFs · automatic by email route" />
+          <div className="p-4">
+            <div className="mb-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Upload the collateral once; it is stored with app settings and attached to both Gmail drafts and sent emails. Podcast routing gets the podcast PDF; standard YouTube routing gets the standard PDF. Re-upload anytime to replace a file. Maximum 8 MB per PDF.
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {(["podcast", "standard"] as const).map((route) => {
+                const metadata = offerAttachments[route];
+                const label = route === "podcast" ? "Podcast offer PDF" : "Standard YouTube offer PDF";
+                return (
+                  <div key={route} className="border border-white/[0.09] bg-void p-3">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-300">{label}</div>
+                    <div className="mt-1 min-h-8 font-mono text-[10px] text-zinc-600">
+                      {metadata ? `${metadata.filename} · ${(metadata.size / 1024 / 1024).toFixed(2)} MB` : "No PDF uploaded — emails in this route will have no attachment."}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2 border border-accent/30 bg-accent/10 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-200 hover:border-accent/60">
+                        <FileUp className="h-3.5 w-3.5" />
+                        {uploadingOffer === route ? "Uploading…" : metadata ? "Replace PDF" : "Upload PDF"}
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          className="sr-only"
+                          disabled={uploadingOffer !== null}
+                          onChange={(event) => void uploadOfferPdf(route, event)}
+                        />
+                      </label>
+                      {metadata && (
+                        <Btn variant="danger" disabled={uploadingOffer !== null} onClick={() => void removeOfferPdf(route)}>
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </Btn>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </Panel>

@@ -23,6 +23,7 @@ import {
 } from "./sending";
 import { assignVariantForLead, variantContext, type VariantPromptContext } from "./variants";
 import { rememberTrackingLink } from "./analytics";
+import { getOfferAttachment } from "./mail-attachments";
 import { isSuppressed } from "./suppression";
 import { getGmailTokens } from "./gmail";
 import {
@@ -356,6 +357,23 @@ function fillPromptPlaceholders(
 }
 
 /* Builds the full prompt for one lead (fetch videos, compute metrics). */
+function resolvePodcastRoute(lead: Lead, titles: string[]): boolean {
+  return lead.podcastMode ?? isPodcast(lead.channelName ?? "", titles, {
+    sourceBatch: lead.sourceBatch,
+    channelDescription: lead.channelDescription,
+    sourceVideoTitle: lead.sourceVideoTitle,
+  });
+}
+
+async function offerAttachmentForLead(lead: Lead) {
+  const videos = await db
+    .select({ title: leadVideos.title })
+    .from(leadVideos)
+    .where(eq(leadVideos.leadId, lead.id));
+  const podcast = resolvePodcastRoute(lead, videos.map((video) => video.title ?? ""));
+  return getOfferAttachment(podcast ? "podcast" : "standard");
+}
+
 async function prepareLeadPrompt(
   lead: Lead,
   template: string,
@@ -415,13 +433,7 @@ async function prepareLeadPrompt(
 
   // Route the raw template before filling placeholders so podcast-only text is
   // removed entirely from prompts for other channels.
-  const podcast =
-    lead.podcastMode ??
-    isPodcast(lead.channelName, vids.map((video) => video.title ?? ""), {
-      sourceBatch: lead.sourceBatch,
-      channelDescription: lead.channelDescription,
-      sourceVideoTitle: lead.sourceVideoTitle,
-    });
+  const podcast = resolvePodcastRoute(lead, vids.map((video) => video.title ?? ""));
   const routedTemplate = buildPodcastPrompt(template, podcast);
   const prompt = fillPromptPlaceholders(
     routedTemplate,
@@ -674,11 +686,13 @@ export async function runDraft(opts: {
       if (!lead.emailSubject || !lead.emailCopy)
         throw new Error("No generated email copy yet.");
       const draftSender = await pickSender(connectedEmail);
+      const offerAttachment = await offerAttachmentForLead(lead);
       const draftId = await createDraft({
         to: lead.email,
         subject: lead.emailSubject,
         body: lead.emailCopy,
         from: fromHeaderForSender(draftSender, connectedEmail),
+        attachments: offerAttachment ? [offerAttachment] : [],
       });
       await db
         .update(leads)
@@ -816,11 +830,24 @@ export async function runSend(opts: {
         // local mirror can map each click back to its destination — this is what
         // powers the booking-link vs website-link breakdown.
         const ordered = orderedUrls(plainBody);
-
+        const base = trackingDomain.trim().replace(/\/+$/, "");
         plainBody = await wrapLinks(plainBody, trackingToken, trackingDomain, trackingApiKey);
+        const wrappedCount = ordered.filter((_, i) =>
+          plainBody.includes(`${base}/c/${trackingToken}/L${i + 1}`)
+        ).length;
+        if (ordered.length > 0 && wrappedCount === 0) {
+          await logActivity(
+            `Click tracking did not rewrite any of ${ordered.length} URL(s) for ${lead.channelName ?? "lead"}; original links were kept. Check the Worker/API key with Settings → Test full click path.`,
+            { leadId: lead.id, level: "warn", stage: "send" }
+          );
+        } else if (wrappedCount < ordered.length) {
+          await logActivity(
+            `Click tracking wrapped ${wrappedCount}/${ordered.length} URL(s) for ${lead.channelName ?? "lead"}; unregistered destinations were kept unchanged.`,
+            { leadId: lead.id, level: "warn", stage: "send" }
+          );
+        }
 
         // Only links that were actually rewritten are mirrored.
-        const base = trackingDomain.trim().replace(/\/+$/, "");
         ordered.forEach((url, i) => {
           const linkId = `L${i + 1}`;
           if (plainBody.includes(`${base}/c/${trackingToken}/${linkId}`)) {
@@ -848,12 +875,14 @@ export async function runSend(opts: {
 
       // plainBody is always the clean text fallback.
       // htmlBody (if set) contains the pixel and is sent as the HTML part.
+      const offerAttachment = await offerAttachmentForLead(lead);
       const messageId = await sendMessage({
         to: lead.email,
         subject: lead.emailSubject,
         body: plainBody,
         html: htmlBody,
         from: fromHeaderForSender(sender, connectedEmail),
+        attachments: offerAttachment ? [offerAttachment] : [],
       });
       const threadId = await lookupThreadId(messageId);
       if (lead.gmailDraftId) await deleteDraft(lead.gmailDraftId);
