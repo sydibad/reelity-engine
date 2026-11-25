@@ -9,6 +9,13 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.24)
+
+### Fixed — Find email recognizes the website link on a channel
+- Expand Hunter domain extraction to accept scheme-less links and any valid alphabetic TLD, and unwrap YouTube/Facebook/Instagram outbound redirect URLs before deciding there is no website.
+- Keep known social, platform, and mail hosts blocked; domain lookup still runs only after the user clicks Find email.
+
+---
 ## [Unreleased] — 2026-11-12 (v1.23)
 
 ### Added — replaceable route-specific email PDFs and click-tracking diagnostics

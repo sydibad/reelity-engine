@@ -317,9 +317,10 @@ shared credits.
   up to 10 addresses with confidence, name and position). **Domain Search** is used rather than
   Email Finder because that endpoint requires a first *and* last name, which YouTube channels do
   not supply.
-- `deriveDomain(lead)` extracts the company domain from the channel description or channel
-  URL. YouTube, social networks, link-in-bio hosts and free mail providers are on a blocklist
-  and return `no_domain` — those queries would cost a credit and yield nothing.
+- `deriveDomain(lead)` extracts a website domain from channel text/URLs, including scheme-less
+  links and uncommon valid TLDs. YouTube/Facebook/Instagram redirect wrappers are unwrapped to
+  their external destination. Platform, social, link-in-bio and free-mail hosts are blocked so
+  Hunter is never queried for those; the Find email action reports `no_domain` without spending.
 - `pickBestEmail()` prefers a personal address over a generic one (`info@`, `contact@`, …),
   then confidence, then a local part that matches the channel name.
 - **Credit guards.** The function returns without contacting Hunter when the lead already has
