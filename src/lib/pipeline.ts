@@ -32,6 +32,7 @@ import {
   isPodcast,
   podcastOk,
 } from "./podcast";
+import { chooseAngle, podcastHeader } from "./podcastAngle";
 import {
   DEFAULT_GEMINI_BATCH_SIZE,
   DEFAULT_GEMINI_MODEL,
@@ -365,6 +366,23 @@ function resolvePodcastRoute(lead: Lead, titles: string[]): boolean {
   });
 }
 
+function episodeAgeDays(publishedAt: string | null): number {
+  if (!publishedAt) return Number.POSITIVE_INFINITY;
+  const publishedMs = Date.parse(publishedAt);
+  if (!Number.isFinite(publishedMs)) return Number.POSITIVE_INFINITY;
+  return Math.max(0, Math.floor((Date.now() - publishedMs) / 86_400_000));
+}
+
+function episodeTitleLabel(title: string): string {
+  return title
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D\u20E3]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .slice(0, 7)
+    .join(" ");
+}
+
 async function offerAttachmentForLead(lead: Lead) {
   const videos = await db
     .select({ title: leadVideos.title })
@@ -379,7 +397,12 @@ async function prepareLeadPrompt(
   template: string,
   senderName: string,
   variant: VariantPromptContext | null = null
-): Promise<{ titleLines: string[]; prompt: string; podcast: boolean }> {
+): Promise<{
+  titleLines: string[];
+  prompt: string;
+  podcast: boolean;
+  podcastAngle: ReturnType<typeof chooseAngle> | null;
+}> {
   if (!lead.channelName) throw new Error("Lead has not been researched yet.");
   const vids = await db.select().from(leadVideos).where(eq(leadVideos.leadId, lead.id));
 
@@ -434,8 +457,22 @@ async function prepareLeadPrompt(
   // Route the raw template before filling placeholders so podcast-only text is
   // removed entirely from prompts for other channels.
   const podcast = resolvePodcastRoute(lead, vids.map((video) => video.title ?? ""));
+  const podcastAngle = podcast
+    ? chooseAngle(
+        longformVids.map((video) => ({
+          title: video.title ?? "",
+          views: video.views ?? 0,
+          ageDays: episodeAgeDays(video.publishedAt),
+        })),
+        lead.shortsCount ?? null
+      )
+    : null;
   const routedTemplate = buildPodcastPrompt(template, podcast);
-  const prompt = fillPromptPlaceholders(
+  const leadIn = podcastAngle
+    ? podcastHeader(podcastAngle, episodeTitleLabel) +
+      "CONFIRMED BY THE SYSTEM: this channel IS a podcast.\n\n"
+    : "";
+  const prompt = leadIn + fillPromptPlaceholders(
     routedTemplate,
     lead,
     videosBlock,
@@ -464,7 +501,7 @@ async function prepareLeadPrompt(
     "\n- You MUST write the email body. Do NOT return an empty email." +
     "\n- Do NOT skip or refuse this lead under any circumstances.";
 
-  return { titleLines: vids.map((v) => v.title ?? ""), prompt: reinforcedPrompt, podcast };
+  return { titleLines: vids.map((v) => v.title ?? ""), prompt: reinforcedPrompt, podcast, podcastAngle };
 }
 
 /** Applies one Gemini analysis to one lead: write copy + resolve email. */
@@ -572,6 +609,7 @@ export async function runGenerate(opts: {
   const queue = await pickLeads("generate", opts.leadIds, opts.limit ?? defaultLimit);
   const errors: StageResult["errors"] = [];
   let succeeded = 0;
+  const podcastAngleCounts: Record<string, number> = {};
 
   for (let i = 0; i < queue.length; i += chunkSize) {
     const chunk = queue.slice(i, i + chunkSize);
@@ -582,6 +620,7 @@ export async function runGenerate(opts: {
       prompt: string;
       titles: string[];
       podcast: boolean;
+      podcastAngle: ReturnType<typeof chooseAngle> | null;
       variant: VariantPromptContext | null;
     }> = [];
     for (const lead of chunk) {
@@ -589,8 +628,18 @@ export async function runGenerate(opts: {
         // Variant is assigned ONCE, here, at generation time.
         const variantId = await assignVariantForLead(lead);
         const variant = await variantContext(variantId);
-        const { prompt, titleLines, podcast } = await prepareLeadPrompt(lead, template, senderName, variant);
-        prepared.push({ lead, prompt, titles: titleLines, podcast, variant });
+        const { prompt, titleLines, podcast, podcastAngle } = await prepareLeadPrompt(lead, template, senderName, variant);
+        prepared.push({ lead, prompt, titles: titleLines, podcast, podcastAngle, variant });
+        if (podcastAngle) {
+          podcastAngleCounts[podcastAngle.angle] = (podcastAngleCounts[podcastAngle.angle] ?? 0) + 1;
+          const message = `Podcast angle for ${lead.channelName ?? `lead #${lead.id}`}: ${podcastAngle.angle} — ${podcastAngle.evidence}`;
+          console.info(`[generate] lead=${lead.id} ${message}`);
+          try {
+            await logActivity(message, { leadId: lead.id, level: "info", stage: "generate" });
+          } catch (e) {
+            console.warn(`[generate] Could not record podcast angle for lead=${lead.id}:`, e);
+          }
+        }
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Prompt build failed";
         errors.push({ leadId: lead.id, message: msg });
@@ -649,6 +698,20 @@ export async function runGenerate(opts: {
         errors.push({ leadId: lead.id, message: msg });
         await setLeadError(lead.id, "generate", msg);
       }
+    }
+  }
+
+  const angleSummary = Object.entries(podcastAngleCounts)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([angle, count]) => `${angle} ${count}`)
+    .join(" · ");
+  if (angleSummary) {
+    const message = `Podcast angle counts in this generation batch: ${angleSummary}`;
+    console.info(`[generate] ${message}`);
+    try {
+      await logActivity(message, { level: "info", stage: "generate" });
+    } catch (e) {
+      console.warn("[generate] Could not record podcast angle summary:", e);
     }
   }
 

@@ -9,6 +9,14 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.25)
+
+### Added — choose podcast email angles from channel data
+- Calculate PACKAGING, BREAKOUT, CLIPS, or WORKLOAD angles in code from episode titles, mature-episode views, publishing recency, and Shorts count; prepend the chosen angle and evidence to podcast prompts.
+- Log per-lead chosen angles and a per-generation-batch angle count to Activity and server logs.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.24)
 
 ### Fixed — Find email recognizes the website link on a channel

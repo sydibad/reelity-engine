@@ -134,6 +134,11 @@ Logic resides in `src/lib/pipeline.ts`. The pipeline is **batch-processed** and 
   >180s long) and probes `/shorts/` only for the ambiguous 61–180s band.
 
 ### Stage 02: Generate (AI)
+- **Podcast angle**: `src/lib/podcastAngle.ts` selects PACKAGING, BREAKOUT, CLIPS, or WORKLOAD
+  from stored long-form episode titles/views/age and channel Shorts count. The selected angle,
+  computed evidence, best episode label and views are prepended before the podcast prompt; the
+  model is explicitly told to use only that angle. Each podcast lead logs its angle to Activity,
+  and the generation batch logs a count by angle to Activity and server output.
 - **Engine**: `src/lib/llm.ts` switches between Gemini (cloud, batched, RPM-paced) and any
   OpenAI-compatible local server.
 - **Batch alignment (v1.5) — the cross-lead contamination fix.** Several prospects share one
