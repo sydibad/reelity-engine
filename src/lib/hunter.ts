@@ -20,11 +20,13 @@
  */
 
 import { db } from "@/db";
-import { leads, type Lead } from "@/db/schema";
+import { leads } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { logActivity } from "./activity";
 import { scheduleSheetSync } from "./sheet-sync";
+import { deriveDomain } from "./hunter-domain";
+export { deriveDomain } from "./hunter-domain";
 
 export interface HunterFoundEmail {
   email: string;
@@ -47,41 +49,6 @@ export async function getHunterKey(): Promise<string | null> {
   const key = (await getSetting(SETTING_KEYS.hunterApiKey))?.trim();
   return key || null;
 }
-
-/**
- * Domains that must never be searched: free mailboxes and platform hosts. A
- * YouTube channel's "domain" is youtube.com; asking Hunter about it burns a
- * credit and returns nothing useful.
- */
-const BLOCKED_DOMAINS = new Set([
-  "youtube.com",
-  "youtu.be",
-  "google.com",
-  "googlemail.com",
-  "gmail.com",
-  "outlook.com",
-  "hotmail.com",
-  "live.com",
-  "yahoo.com",
-  "icloud.com",
-  "protonmail.com",
-  "aol.com",
-  "msn.com",
-  "facebook.com",
-  "instagram.com",
-  "tiktok.com",
-  "twitter.com",
-  "x.com",
-  "twitch.tv",
-  "patreon.com",
-  "linktr.ee",
-  "beacons.ai",
-  "wordpress.com",
-  "blogspot.com",
-  "wixsite.com",
-  "squarespace.com",
-  "github.io",
-]);
 
 const GENERIC_HINTS = [
   "info@",
@@ -123,49 +90,6 @@ export function pickBestEmail(
 
   scored.sort((a, b) => b.score - a.score);
   return scored[0].e;
-}
-
-/**
- * Derives a searchable domain from a lead.
- *
- * Order: an email already on the channel description is handled elsewhere; here
- * we look at the channel/video URLs and any website link in the description.
- * Returns null when there is nothing better than a social/mail platform — the
- * caller then tells the user to look manually instead of burning a credit.
- */
-export function deriveDomain(lead: Pick<Lead, "channelUrl" | "channelDescription" | "videoUrl">): {
-  domain: string | null;
-  reason?: string;
-} {
-  const text = `${lead.channelDescription ?? ""} ${lead.channelUrl ?? ""}`;
-
-  // Any explicit website URL in the description is the strongest signal.
-  const urls = text.match(/https?:\/\/[^\s)"'<>,]+/gi) ?? [];
-  for (const raw of urls) {
-    try {
-      const host = new URL(raw).hostname.replace(/^www\./i, "").toLowerCase();
-      if (host && !BLOCKED_DOMAINS.has(host) && host.includes(".")) {
-        return { domain: host };
-      }
-    } catch {
-      // ignore malformed links
-    }
-  }
-
-  // Fall back to a bare domain mentioned as text (e.g. "acme.com").
-  const bare = (lead.channelDescription ?? "").match(
-    /\b([a-z0-9][a-z0-9-]{1,62}\.(?:com|net|org|io|co|ai|dev|app|studio|agency|design|tv|me|gg))\b/i
-  );
-  if (bare) {
-    const host = bare[1].toLowerCase();
-    if (!BLOCKED_DOMAINS.has(host)) return { domain: host };
-  }
-
-  return {
-    domain: null,
-    reason:
-      "No company website found on this channel — YouTube, social and mail hosts are skipped because Hunter returns nothing for them. Look this one up manually.",
-  };
 }
 
 /**
