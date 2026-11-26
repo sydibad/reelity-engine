@@ -68,8 +68,12 @@ function candidatesIn(text: string): string[] {
   // URLs with schemes, scheme-less www links, and bare domains with any valid
   // alphabetic TLD. The old parser only accepted a short hard-coded TLD list.
   for (const match of decoded.matchAll(/(?:https?:\/\/|www\.)[^\s<>"']+/gi)) add(match[0]);
-  const bareDomainRe = /(?:^|[\s([{,;])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(?::\d+)?(?:\/[^\s<>"']*)?/gi;
-  for (const match of decoded.matchAll(bareDomainRe)) add(match[0].replace(/^[\s([{,;]+/, ""));
+  // Descriptions may use labels like `Website:example.com`, Markdown bullets,
+  // or invisible Unicode separators. Treat any non-domain character as a
+  // boundary instead of requiring whitespace, while avoiding matches inside
+  // email addresses and longer hostnames.
+  const bareDomainRe = /(?:^|[^a-z0-9_@.-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(?::\d+)?(?:\/[^\s<>"']*)?/giu;
+  for (const match of decoded.matchAll(bareDomainRe)) add(match[1]);
   return found;
 }
 
@@ -122,14 +126,26 @@ export function deriveDomain(lead: HunterDomainLead): { domain: string | null; r
   const sourceText = [lead.channelDescription, lead.channelUrl, lead.videoUrl]
     .filter((value): value is string => Boolean(value?.trim()))
     .join("\n");
-  for (const candidate of candidatesIn(sourceText)) {
+  const candidates = candidatesIn(sourceText);
+  const blockedHosts = new Set<string>();
+  for (const candidate of candidates) {
     const domain = resolveCandidate(candidate);
     if (domain) return { domain };
+    try {
+      const withScheme = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+      const host = new URL(withScheme).hostname.toLowerCase().replace(/^www\./i, "");
+      if (isBlockedHost(host)) blockedHosts.add(host);
+    } catch {
+      // Keep checking other links in the description.
+    }
   }
 
-  return {
-    domain: null,
-    reason:
-      "No external website domain could be extracted from the channel text or links. Platform, social, and mail hosts are skipped. Check that the channel description is loaded, or add the website URL to it and retry.",
-  };
+  const reason = candidates.length === 0
+    ? lead.channelDescription?.trim()
+      ? "The saved channel description is present, but no URL-like text was recognized in it. Please send the lead ID and visible link so the parser can be matched to that format."
+      : "No channel description is saved on this lead, so there is no website text for Hunter to search. Please send the lead ID so the stored channel data can be checked."
+    : blockedHosts.size > 0
+      ? `Found link(s), but the recognized host(s) are platform/social/mail domains that Hunter should not search: ${[...blockedHosts].join(", ")}. Please send the lead ID and visible website link if one of these is masking an external destination.`
+      : `Found ${candidates.length} link-like item(s), but none resolved to a searchable website domain. Please send the lead ID and visible link so the exact format can be diagnosed.`;
+  return { domain: null, reason };
 }

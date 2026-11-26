@@ -1087,7 +1087,7 @@ export default function SettingsPage() {
             })}
             <div className="mt-3 grid grid-cols-2 gap-3">
               {toggleRow("Open tracking", "1x1 pixel in the HTML part", K.openTracking)}
-              {toggleRow("Click tracking", "wraps links via the Worker", K.clickTracking)}
+              {toggleRow("Click tracking", "wraps HTTP(S) links on app sends", K.clickTracking)}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Btn onClick={() => test("tracking")} loading={testing === "tracking"}>
@@ -1096,6 +1096,12 @@ export default function SettingsPage() {
               <span className="font-mono text-[10px] text-zinc-600">Creates and follows a test redirect; no email is sent.</span>
             </div>
             <TestResult result={testResults.tracking ?? null} />
+            <div className="mt-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
+              Click tracking applies only to new emails sent through the app while the toggle is on,
+              and only rewrites explicit HTTP(S) links in the message body. Gmail drafts sent
+              manually and emails already sent are not retrofitted. A test redirect is excluded
+              from prospect click reports; real stats appear after a recipient clicks a tracked link.
+            </div>
             <div className="mt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
               Scanner and proxy opens are recorded separately and shown as “possible opens” — they
               are excluded from the main open rate.

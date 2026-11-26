@@ -323,9 +323,12 @@ shared credits.
   Email Finder because that endpoint requires a first *and* last name, which YouTube channels do
   not supply.
 - `deriveDomain(lead)` extracts a website domain from channel text/URLs, including scheme-less
-  links and uncommon valid TLDs. YouTube/Facebook/Instagram redirect wrappers are unwrapped to
-  their external destination. Platform, social, link-in-bio and free-mail hosts are blocked so
+  links and uncommon valid TLDs, including bare domains attached directly to labels/punctuation
+  (for example, `Website:example.com`). YouTube/Facebook/Instagram redirect wrappers are unwrapped
+  to their external destination. Platform, social, link-in-bio and free-mail hosts are blocked so
   Hunter is never queried for those; the Find email action reports `no_domain` without spending.
+  No-domain messages distinguish an empty saved description, an unrecognized link format, or only
+  blocked hosts so a missed website can be diagnosed without consuming a Hunter credit.
 - `pickBestEmail()` prefers a personal address over a generic one (`info@`, `contact@`, …),
   then confidence, then a local part that matches the channel name.
 - **Credit guards.** The function returns without contacting Hunter when the lead already has
@@ -367,7 +370,10 @@ shared credits.
 also counts distinct, non-automated click events from `tracking_events`, joined to sent leads, so
 clicks inside that timestamp guard remain visible. Settings → “Test full click path” checks Worker
 health, authenticated link registration, redirect target, and that the click event reaches Postgres;
-it sends no email. Send activity warns if configured click tracking fails to wrap message URLs.
+it sends no email. Its `test_` canary events are excluded from prospect link analytics. Click
+tracking applies only to new app sends while enabled and only wraps explicit HTTP(S) links; Gmail
+manual sends and previously sent emails are not retrofitted. Send activity warns if configured click
+tracking fails to wrap message URLs.
 
 ---
 
