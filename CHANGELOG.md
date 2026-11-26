@@ -9,6 +9,15 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.26)
+
+### Improved — clarify click-tracking requirements and exclude canary clicks
+- Exclude synthetic Settings test-link clicks from prospect link analytics and report whether the click-tracking toggle is enabled when testing the Worker path.
+- Clarify that only new app sends with click tracking enabled and explicit HTTP(S) links are tracked; Gmail-manual sends and already-sent emails are not retrofitted.
+- Recognize bare domains adjacent to labels or punctuation (for example, `Website:example.com`) and make Hunter's no-domain result distinguish an empty description, unrecognized URL text, or blocked hosts without spending a credit.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.25)
 
 ### Added — choose podcast email angles from channel data

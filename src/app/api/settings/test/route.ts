@@ -101,9 +101,14 @@ export async function POST(request: Request) {
       if (!event) {
         throw new Error("Worker health, link registration, and redirect passed, but no click event reached the app database. Check the Worker's event logging and the app scheduler/database connection.");
       }
+      const clickTrackingEnabled = (await getSetting(SETTING_KEYS.clickTrackingEnabled)) === "true";
       return Response.json({
         ok: true,
-        detail: `Worker health ✓ · link registration ✓ · redirect ✓ · click event synced${event.isProxy ? " (classified as automated by Worker)" : ""}.`,
+        detail:
+          `Worker health ✓ · link registration ✓ · redirect ✓ · click event synced${event.isProxy ? " (classified as automated by Worker)" : ""}. ` +
+          (clickTrackingEnabled
+            ? "Click tracking is enabled for new app sends."
+            : "Click tracking is currently OFF; enable it in Settings for new app sends."),
       });
     }
 

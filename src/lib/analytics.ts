@@ -405,6 +405,8 @@ export async function computeAnalytics(params: URLSearchParams): Promise<Analyti
       ON l.token = e.token AND l.link_id = e.link_id
     WHERE e.type = 'click'
       AND e.is_proxy = false
+      -- Settings click-path canary events are not prospect clicks.
+      AND coalesce(left(e.link_id, 5), '') <> 'test_'
       AND e.ts >= ${fromIso}::timestamptz
       AND e.ts <= ${toIso}::timestamptz
     GROUP BY e.link_id, l.label, l.url
