@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownToLine,
+  ArrowRight,
   ArrowUpRight,
   Users,
   CheckCheck,
@@ -21,6 +22,7 @@ import { ScrollRestoreController, browserScrollEnv } from "@/lib/scroll-restore"
 import { Btn, cx, EmptyState, StatusPill, Toggle } from "@/components/ui";
 import { formatNumber, STATUS_META, type StatsPayload } from "@/lib/constants";
 import { countryName } from "@/lib/countries";
+import { analyzePodcast } from "@/lib/podcast";
 
 interface DeletedHistoryItem {
   id: number;
@@ -50,9 +52,15 @@ interface LeadRow {
   uploadFrequency: number | null;
   trend: string | null;
   emailSubject: string | null;
+  emailCopy: string | null;
   niche: string | null;
   leadScore: number | null;
   variantId: string | null;
+  podcastMode: boolean | null;
+  resolvedPodcastMode: boolean;
+  sourceBatch: string | null;
+  sourceVideoTitle: string | null;
+  channelDescription: string | null;
   tags: string | null;
   openedAt: string | null;
   repliedAt: string | null;
@@ -80,6 +88,36 @@ const TABS = [
 
 const SCROLL_KEY = "reelity:leads-scroll";
 const FILTER_KEY = "reelity:leads-filters";
+
+function canApproveLead(lead: LeadRow): boolean {
+  return ["ready", "drafted"].includes(lead.status) &&
+    Boolean(lead.email?.trim()) &&
+    Boolean(lead.emailSubject?.trim()) &&
+    Boolean(lead.emailCopy?.trim());
+}
+
+function RoutingLabel({ lead }: { lead: LeadRow }) {
+  const automatic = analyzePodcast(lead.channelName ?? "", [lead.sourceVideoTitle ?? ""], {
+    sourceBatch: lead.sourceBatch,
+    channelDescription: lead.channelDescription,
+    sourceVideoTitle: lead.sourceVideoTitle,
+  });
+  const isPodcast = lead.resolvedPodcastMode ?? lead.podcastMode ?? automatic.isPodcast;
+  const manual = lead.podcastMode !== null;
+  return (
+    <span
+      title={manual ? "Manually selected email routing" : `Automatic routing${automatic.reasons.length ? `: ${automatic.reasons.join("; ")}` : ""}`}
+      className={cx(
+        "inline-flex items-center border px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em]",
+        isPodcast
+          ? "border-fuchsia-400/25 bg-fuchsia-400/10 text-fuchsia-200"
+          : "border-sky-400/20 bg-sky-400/5 text-sky-200/80"
+      )}
+    >
+      {isPodcast ? "Podcast" : "Standard"}{manual ? " · Manual" : " · Auto"}
+    </span>
+  );
+}
 
 function parseTags(raw: string | null): string[] {
   if (!raw) return [];
@@ -377,9 +415,14 @@ export default function LeadsPage() {
   const counts = stats?.counts ?? {};
   const total = stats?.total ?? 0;
 
+  const allVisibleSelected = items.length > 0 && items.every((item) => selected.has(item.id));
   const toggleAll = () => {
-    if (selected.size === items.length) setSelected(new Set());
-    else setSelected(new Set(items.map((i) => i.id)));
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) items.forEach((item) => next.delete(item.id));
+      else items.forEach((item) => next.add(item.id));
+      return next;
+    });
   };
 
   const toggleOne = (id: number) => {
@@ -390,18 +433,36 @@ export default function LeadsPage() {
   };
 
   const bulkApprove = async () => {
+    const eligible = items.filter((lead) => selected.has(lead.id) && canApproveLead(lead));
+    const results = await Promise.all(eligible.map(async (lead) => {
+      const response = await fetch(`/api/leads/${lead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved: true }),
+      });
+      return { id: lead.id, ok: response.ok };
+    }));
+    const approvedIds = new Set(results.filter((result) => result.ok).map((result) => result.id));
+    setItems((current) => current.map((lead) => approvedIds.has(lead.id) ? { ...lead, approved: true } : lead));
+    const skipped = selected.size - approvedIds.size;
+    showToast(`${approvedIds.size} eligible lead${approvedIds.size === 1 ? "" : "s"} approved${skipped ? ` · ${skipped} not ready and left unchanged` : ""}`);
+    refresh();
+  };
+
+  const bulkMoveToReady = async () => {
     const ids = [...selected];
-    await Promise.all(
-      ids.map((id) =>
-        fetch(`/api/leads/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ approved: true }),
-        })
-      )
-    );
+    const response = await fetch("/api/leads/requeue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "ready", ids }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) {
+      showToast(data.error ?? "Could not move leads to Ready");
+      return;
+    }
     setSelected(new Set());
-    showToast(`${ids.length} lead${ids.length === 1 ? "" : "s"} approved`);
+    showToast(`${data.moved ?? 0} lead${data.moved === 1 ? "" : "s"} moved to Ready${data.skipped ? ` · ${data.skipped} skipped because the email or saved copy is incomplete` : ""}`);
     refresh();
   };
 
@@ -656,11 +717,14 @@ export default function LeadsPage() {
       {selected.size > 0 && (
         <div className="animate-fade-up glass-bar sticky top-3 z-30 mt-3 flex flex-wrap items-center gap-3 px-4 py-2.5">
           <span className="font-mono text-[11px] text-accent">{selected.size} selected</span>
-          <Btn variant="lime" onClick={bulkApprove}>
-            <CheckCheck className="h-3.5 w-3.5" /> Approve
+          <Btn variant="lime" onClick={bulkApprove} disabled={!items.some((lead) => selected.has(lead.id) && canApproveLead(lead))}>
+            <CheckCheck className="h-3.5 w-3.5" /> Approve ready
+          </Btn>
+          <Btn variant="accent" onClick={bulkMoveToReady}>
+            <ArrowRight className="h-3.5 w-3.5" /> Move to Ready
           </Btn>
           <Btn variant="ghost" onClick={bulkRequeue}>
-            <RotateCcw className="h-3.5 w-3.5" /> Requeue
+            <RotateCcw className="h-3.5 w-3.5" /> Resume / requeue
           </Btn>
           <Btn variant="danger" onClick={bulkDelete}>
             <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -730,7 +794,7 @@ export default function LeadsPage() {
                 <th className="w-10 px-4 py-3">
                   <input
                     type="checkbox"
-                    checked={items.length > 0 && selected.size === items.length}
+                    checked={allVisibleSelected}
                     onChange={toggleAll}
                     className="h-3.5 w-3.5 cursor-pointer accent-[#ff4d2e]"
                   />
@@ -793,6 +857,7 @@ export default function LeadsPage() {
                             {lead.subscribers !== null ? `${formatNumber(lead.subscribers)} subs` : "—"}
                             {lead.variantId ? ` · variant ${lead.variantId}` : ""}
                           </div>
+                          <div className="mt-1"><RoutingLabel lead={lead} /></div>
                         </div>
                       </div>
                     </td>
@@ -927,13 +992,18 @@ export default function LeadsPage() {
                     <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                       <Toggle
                         checked={lead.approved}
-                        disabled={!["ready", "drafted"].includes(lead.status)}
+                        disabled={!canApproveLead(lead)}
                         onChange={async (v) => {
-                          await fetch(`/api/leads/${lead.id}`, {
+                          const response = await fetch(`/api/leads/${lead.id}`, {
                             method: "PATCH",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ approved: v }),
                           });
+                          const data = await response.json().catch(() => ({}));
+                          if (!response.ok) {
+                            showToast(data.error ?? "This lead is not ready for approval.");
+                            return;
+                          }
                           setItems((prev) =>
                             prev.map((l) => (l.id === lead.id ? { ...l, approved: v } : l))
                           );
@@ -970,6 +1040,22 @@ export default function LeadsPage() {
         </div>
         </div>
         <div className="mobile-lead-list grid gap-2 p-3 lg:hidden">
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleAll}
+              aria-pressed={allVisibleSelected}
+              className="flex min-h-11 items-center gap-2 border border-white/[0.08] bg-white/[0.025] px-3 text-left font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400 active:bg-white/[0.06]"
+            >
+              <span className={cx(
+                "flex h-4 w-4 items-center justify-center border text-[10px]",
+                allVisibleSelected ? "border-accent bg-accent text-white" : "border-zinc-600"
+              )} aria-hidden="true">
+                {allVisibleSelected ? "✓" : ""}
+              </span>
+              {allVisibleSelected ? "Clear selection" : `Select all ${items.length} shown`}
+            </button>
+          )}
           {items.map((lead) => (
             <article
               key={lead.id}
@@ -1012,6 +1098,7 @@ export default function LeadsPage() {
                         {lead.subscribers !== null ? `${formatNumber(lead.subscribers)} subscribers` : "Subscribers hidden"}
                         {lead.medianViews !== null ? ` · ${formatNumber(lead.medianViews)} median views` : ""}
                       </div>
+                      <div className="mt-1"><RoutingLabel lead={lead} /></div>
                     </div>
                     <StatusPill status={lead.status} />
                   </div>

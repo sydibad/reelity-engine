@@ -79,7 +79,22 @@ export async function PATCH(request: Request, ctx: Ctx) {
       patch.approved = false;
       patch.error = null;
     }
-    if (typeof body.approved === "boolean") patch.approved = body.approved;
+    if (typeof body.approved === "boolean") {
+      if (body.approved) {
+        const approvalEligible =
+          ["ready", "drafted"].includes(current.status) &&
+          Boolean(current.email?.trim()) &&
+          Boolean(current.emailSubject?.trim()) &&
+          Boolean(current.emailCopy?.trim());
+        if (!approvalEligible) {
+          return Response.json(
+            { error: "Only leads with ready or drafted status and a complete email can be approved." },
+            { status: 409 }
+          );
+        }
+      }
+      patch.approved = body.approved;
+    }
     if (Object.hasOwn(body, "podcastMode")) {
       if (body.podcastMode !== null && typeof body.podcastMode !== "boolean") {
         return Response.json({ error: "podcastMode must be true, false, or null for automatic detection." }, { status: 400 });
@@ -88,12 +103,21 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
 
     if (body.requeue === true) {
-      // Send back through the pipeline — research again if it failed there,
-      // otherwise regenerate the email from the existing research.
-      const backTo =
-        current.status === "failed" && !current.channelName ? "new" : "researched";
+      // Resume from the furthest complete work already saved. In particular,
+      // a Gmail send failure must not send a generated email back through the
+      // expensive generation stage. Keep an existing draft eligible for send.
+      const hasEmailCopy = Boolean(current.emailSubject?.trim() && current.emailCopy?.trim());
+      const hasContact = Boolean(current.email?.trim());
+      const backTo = current.status === "failed"
+        ? hasEmailCopy
+          ? hasContact
+            ? current.gmailDraftId ? "drafted" : "ready"
+            : "email_required"
+          : current.channelName ? "researched" : "new"
+        : "researched";
       patch.status = backTo;
       patch.error = null;
+      if (backTo !== "drafted" && backTo !== "ready") patch.approved = false;
     }
 
     await db.update(leads).set(patch).where(eq(leads.id, leadId));
