@@ -19,6 +19,7 @@ import {
   rememberDeletedLead,
 } from "@/lib/deleted-leads";
 import { filterSuppressed } from "@/lib/suppression";
+import { analyzePodcast } from "@/lib/podcast";
 import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,32 @@ export async function GET(request: Request) {
         .where(whereClause),
     ]);
 
-    return Response.json({ items: rows, total: totalRows[0]?.c ?? rows.length });
+    const videoRows = rows.length
+      ? await db
+          .select({ leadId: leadVideos.leadId, title: leadVideos.title })
+          .from(leadVideos)
+          .where(inArray(leadVideos.leadId, rows.map((lead) => lead.id)))
+      : [];
+    const titlesByLead = new Map<number, string[]>();
+    for (const video of videoRows) {
+      if (!video.title) continue;
+      const titles = titlesByLead.get(video.leadId) ?? [];
+      titles.push(video.title);
+      titlesByLead.set(video.leadId, titles);
+    }
+    const items = rows.map((lead) => ({
+      ...lead,
+      resolvedPodcastMode: lead.podcastMode ?? analyzePodcast(
+        lead.channelName ?? "",
+        titlesByLead.get(lead.id) ?? [lead.sourceVideoTitle ?? ""],
+        {
+          sourceBatch: lead.sourceBatch,
+          channelDescription: lead.channelDescription,
+          sourceVideoTitle: lead.sourceVideoTitle,
+        }
+      ).isPodcast,
+    }));
+    return Response.json({ items, total: totalRows[0]?.c ?? rows.length });
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "Failed to load leads" },

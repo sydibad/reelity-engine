@@ -17,6 +17,44 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const scope = String(body?.scope ?? "missing_metrics");
 
+    if (scope === "ready") {
+      const ids: number[] = Array.isArray(body?.ids)
+        ? Array.from(new Set<number>(
+            (body.ids as unknown[])
+              .map((x) => parseInt(String(x), 10))
+              .filter((id): id is number => Number.isFinite(id))
+          )).slice(0, 1000)
+        : [];
+      if (ids.length === 0) {
+        return Response.json({ error: "No lead ids provided" }, { status: 400 });
+      }
+      const candidates = await db.select().from(leads).where(inArray(leads.id, ids));
+      const eligible = candidates.filter((lead) =>
+        ["failed", "researched", "email_required"].includes(lead.status) &&
+        Boolean(lead.email?.trim()) &&
+        Boolean(lead.emailSubject?.trim()) &&
+        Boolean(lead.emailCopy?.trim())
+      );
+      if (eligible.length) {
+        await Promise.all(eligible.map((lead) =>
+          db.update(leads)
+            .set({ status: "ready", approved: false, error: null, updatedAt: new Date() })
+            .where(inArray(leads.id, [lead.id]))
+        ));
+        scheduleSheetSync();
+        await logActivity(
+          `${eligible.length} lead${eligible.length === 1 ? "" : "s"} manually moved to Ready for send`,
+          { level: "info", stage: "leads" }
+        );
+      }
+      return Response.json({
+        ok: true,
+        moved: eligible.length,
+        skipped: ids.length - eligible.length,
+        message: "Only failed, researched, or email-required leads with a saved email address and complete email copy can be moved to Ready.",
+      });
+    }
+
     let where;
     if (scope === "ids") {
       const ids: number[] = Array.isArray(body?.ids)

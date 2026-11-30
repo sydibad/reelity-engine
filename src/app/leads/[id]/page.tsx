@@ -816,7 +816,7 @@ export default function LeadDetailPage() {
                 <div className="flex items-center gap-2.5">
                   <Toggle
                     checked={lead.approved}
-                    disabled={!["ready", "drafted"].includes(lead.status)}
+                    disabled={!["ready", "drafted"].includes(lead.status) || !lead.email?.trim() || !lead.emailSubject?.trim() || !lead.emailCopy?.trim()}
                     onChange={async (v) => {
                       await patch({ approved: v });
                       note(v ? "Approved for sending" : "Approval revoked");
