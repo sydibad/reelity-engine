@@ -57,7 +57,10 @@ interface LeadRow {
   leadScore: number | null;
   variantId: string | null;
   podcastMode: boolean | null;
+  podcastDetected: boolean | null;
+  podcastRouteReason: string | null;
   resolvedPodcastMode: boolean;
+  resolvedPodcastSource: "manual" | "ai" | "fallback" | "heuristic";
   sourceBatch: string | null;
   sourceVideoTitle: string | null;
   channelDescription: string | null;
@@ -103,18 +106,22 @@ function RoutingLabel({ lead }: { lead: LeadRow }) {
     sourceVideoTitle: lead.sourceVideoTitle,
   });
   const isPodcast = lead.resolvedPodcastMode ?? lead.podcastMode ?? automatic.isPodcast;
-  const manual = lead.podcastMode !== null;
+  const source = lead.resolvedPodcastSource ?? (lead.podcastMode !== null ? "manual" : "heuristic");
+  const sourceLabel = source === "manual" ? "Manual" : source === "ai" ? "AI" : source === "fallback" ? "Safe fallback" : "Auto";
+  const reason = lead.podcastRouteReason || automatic.reasons.join("; ");
   return (
     <span
-      title={manual ? "Manually selected email routing" : `Automatic routing${automatic.reasons.length ? `: ${automatic.reasons.join("; ")}` : ""}`}
+      title={`${sourceLabel} routing${reason ? `: ${reason}` : ""}`}
       className={cx(
         "inline-flex items-center border px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em]",
-        isPodcast
-          ? "border-fuchsia-400/25 bg-fuchsia-400/10 text-fuchsia-200"
-          : "border-sky-400/20 bg-sky-400/5 text-sky-200/80"
+        source === "heuristic"
+          ? "border-zinc-500/25 bg-zinc-500/5 text-zinc-400"
+          : isPodcast
+            ? "border-fuchsia-400/25 bg-fuchsia-400/10 text-fuchsia-200"
+            : "border-sky-400/20 bg-sky-400/5 text-sky-200/80"
       )}
     >
-      {isPodcast ? "Podcast" : "Standard"}{manual ? " · Manual" : " · Auto"}
+      {source === "heuristic" ? "Auto · Pending" : `${isPodcast ? "Podcast" : "Standard"} · ${sourceLabel}`}
     </span>
   );
 }

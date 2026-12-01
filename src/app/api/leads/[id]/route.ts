@@ -100,6 +100,12 @@ export async function PATCH(request: Request, ctx: Ctx) {
         return Response.json({ error: "podcastMode must be true, false, or null for automatic detection." }, { status: 400 });
       }
       patch.podcastMode = body.podcastMode;
+      // Returning to Auto clears the cached AI result so the next generation
+      // run re-evaluates the channel using the latest model and channel data.
+      if (body.podcastMode === null) {
+        patch.podcastDetected = null;
+        patch.podcastRouteReason = null;
+      }
     }
 
     if (body.requeue === true) {

@@ -66,6 +66,8 @@ interface LeadDetail {
   status: string;
   approved: boolean;
   podcastMode: boolean | null;
+  podcastDetected: boolean | null;
+  podcastRouteReason: string | null;
   error: string | null;
   gmailDraftId: string | null;
   sentAt: string | null;
@@ -288,7 +290,7 @@ export default function LeadDetailPage() {
     channelDescription: lead.channelDescription,
     sourceVideoTitle: lead.sourceVideoTitle,
   });
-  const autoPodcast = autoRouting.isPodcast;
+  const autoPodcast = lead.podcastDetected ?? autoRouting.isPodcast;
   const effectivePodcast = lead.podcastMode ?? autoPodcast;
   const canDraft = lead.approved && lead.status === "ready" && Boolean(email);
   const canSend = lead.approved && ["ready", "drafted"].includes(lead.status) && Boolean(email);
@@ -531,10 +533,14 @@ export default function LeadDetailPage() {
                   </label>
                   <p className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">
                     {lead.podcastMode === null
-                      ? `Auto-detected as ${autoPodcast ? "podcast" : "standard"}. Override this per lead if needed.`
+                      ? lead.podcastDetected !== null
+                        ? lead.podcastRouteReason?.startsWith("AI routing unavailable")
+                          ? "AI routing was unavailable; the system safely defaulted to standard. Override or regenerate later."
+                          : `AI classified this channel as ${autoPodcast ? "a podcast" : "standard"}. Override this per lead if needed.`
+                        : `No AI routing result yet; conservative estimate is ${autoPodcast ? "podcast" : "standard"}. Regenerate to classify with AI.`
                       : `Manual override active: ${effectivePodcast ? "podcast" : "standard"}.`}{" "}
-                    {lead.podcastMode === null && autoRouting.reasons.length > 0 && (
-                      <span className="text-zinc-500">Evidence: {autoRouting.reasons.join(" · ")}.</span>
+                    {lead.podcastMode === null && (lead.podcastRouteReason || autoRouting.reasons.length > 0) && (
+                      <span className="text-zinc-500">Evidence: {lead.podcastRouteReason || autoRouting.reasons.join(" · ")}.</span>
                     )}{" "}
                     Choose a mode, then use Regenerate above to apply it to the email.
                   </p>

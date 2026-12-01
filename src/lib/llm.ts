@@ -13,9 +13,12 @@
 import {
   analyzeBatch,
   analyzeProspect,
+  classifyPodcastRoutes as classifyPodcastRoutesGemini,
   listGeminiModels,
   normalizeAnalysis,
   type GeminiAnalysis,
+  type PodcastRouteBrief,
+  type PodcastRouteDecision,
 } from "./gemini";
 import { DEFAULT_GEMINI_MODEL, getSetting, SETTING_KEYS } from "./settings";
 
@@ -77,6 +80,11 @@ const LOCAL_SYSTEM =
   "You always answer with a single valid JSON object and absolutely no other text, no markdown, no code fences. " +
   'Shape: {"qualified": true, "opportunity": "string", "reason": "string", "subject": "string", "email": "string"}. ' +
   "qualified is ALWAYS true.";
+
+const LOCAL_ROUTING_SYSTEM =
+  "You classify whether a YouTube channel itself produces or hosts a recurring audio/video podcast show. " +
+  "A guest appearance, one podcast mention, a generic interview series, an episode word, or a search query is not enough. " +
+  "When first-party evidence is unclear, choose podcast=false. Output only JSON with podcast (boolean), confidence (0-1), and reason (short evidence).";
 
 /** Small local models wrap JSON in prose or fences — recover rather than fail. */
 export function extractJsonObject(text: string): unknown | null {
@@ -258,6 +266,72 @@ export async function analyzeMany(
   return prompts.length === 1
     ? [await analyzeProspect({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, prompt: prompts[0] })]
     : analyzeBatch({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, prompts, leadNames });
+}
+
+/** AI routing for podcast-vs-standard classification; Gemini processes a batch in one request. */
+export async function classifyPodcastRoutes(
+  cfg: LLMConfig,
+  briefs: PodcastRouteBrief[],
+  localGapMs = 600
+): Promise<PodcastRouteDecision[]> {
+  if (cfg.provider === "gemini") {
+    if (!cfg.geminiApiKey) throw new Error("GEMINI_API_KEY is not configured — add it in Connections.");
+    return classifyPodcastRoutesGemini({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, briefs });
+  }
+
+  if (!cfg.localBaseUrl || !cfg.localModel) throw new Error("Local model is not configured.");
+  const decisions: PodcastRouteDecision[] = [];
+  for (let index = 0; index < briefs.length; index++) {
+    if (index > 0 && localGapMs > 0) await new Promise((resolve) => setTimeout(resolve, localGapMs));
+    const brief = briefs[index];
+    const prompt = `Classify this YouTube channel. Only return podcast=true if the channel itself owns, hosts, or produces a recurring audio/video podcast show. An interview series alone is not sufficient unless evidence identifies it as a podcast. A one-time guest appearance, a title containing the word episode, or search-query intent is not sufficient. If uncertain, choose false.\n${JSON.stringify({
+      channelName: brief.channelName,
+      channelDescription: brief.description.slice(0, 2500),
+      qualifyingVideo: brief.sourceVideoTitle,
+      recentVideoTitles: brief.recentTitles.slice(0, 20),
+    })}\nOutput only JSON: {"podcast": boolean, "confidence": number from 0 to 1, "reason": "brief evidence"}.`;
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      response = await fetch(`${cfg.localBaseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(cfg.localApiKey ? { Authorization: `Bearer ${cfg.localApiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: cfg.localModel,
+          messages: [
+            { role: "system", content: LOCAL_ROUTING_SYSTEM },
+            { role: "user", content: prompt },
+          ],
+          temperature: 0.1,
+          max_tokens: 256,
+          stream: false,
+          keep_alive: 0,
+          ...(attempt === 0 ? { response_format: { type: "json_object" } } : {}),
+        }),
+        signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
+      });
+      if (!(attempt === 0 && response.status === 400)) break;
+    }
+    if (!response?.ok) throw new Error(`Local routing classifier returned HTTP ${response?.status ?? "no response"}`);
+    const body = await response.json().catch(() => null);
+    const text = body?.choices?.[0]?.message?.content;
+    const raw = typeof text === "string" ? extractJsonObject(text) as Record<string, unknown> | null : null;
+    if (!raw || typeof raw.podcast !== "boolean") throw new Error("Local routing classifier returned invalid JSON");
+    const confidence = Number(raw.confidence);
+    const normalizedConfidence = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+    const reason = String(raw.reason ?? "Unclear podcast evidence; using standard routing.").slice(0, 260);
+    const acceptedAsPodcast = raw.podcast && normalizedConfidence >= 0.85;
+    decisions.push({
+      podcast: acceptedAsPodcast,
+      confidence: normalizedConfidence,
+      reason: raw.podcast && !acceptedAsPodcast
+        ? `Model confidence ${Math.round(normalizedConfidence * 100)}% was below the 85% podcast threshold; standard routing selected. ${reason}`.slice(0, 300)
+        : reason,
+    });
+  }
+  return decisions;
 }
 
 /** Verifies the local server is reachable and can actually generate JSON. */

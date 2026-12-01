@@ -59,6 +59,32 @@ const OBJECT_SCHEMA = {
 
 const ARRAY_SCHEMA = { type: "ARRAY", items: OBJECT_SCHEMA };
 
+export interface PodcastRouteBrief {
+  channelName: string;
+  description: string;
+  sourceVideoTitle: string;
+  recentTitles: string[];
+}
+
+export interface PodcastRouteDecision {
+  podcast: boolean;
+  confidence: number;
+  reason: string;
+}
+
+const ROUTE_OBJECT_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    leadRef: { type: "INTEGER", description: "1-based brief number this classification belongs to" },
+    podcast: { type: "BOOLEAN", description: "true only if this channel itself produces or hosts a recurring podcast show" },
+    confidence: { type: "NUMBER", description: "confidence from 0 to 1; use less than 0.85 when evidence is ambiguous" },
+    reason: { type: "STRING", description: "short evidence-based explanation; identify direct ownership evidence" },
+  },
+  required: ["leadRef", "podcast", "confidence", "reason"],
+  propertyOrdering: ["leadRef", "podcast", "confidence", "reason"],
+};
+const ROUTE_ARRAY_SCHEMA = { type: "ARRAY", items: ROUTE_OBJECT_SCHEMA };
+
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -346,6 +372,69 @@ export async function analyzeBatch(params: {
   }
 
   return aligned;
+}
+
+/**
+ * Classifies who owns the channel's content format before choosing the outreach
+ * offer. The search query is intentionally excluded: search intent is not proof
+ * that a result channel is itself a podcast.
+ */
+export async function classifyPodcastRoutes(params: {
+  apiKey: string;
+  model: string;
+  briefs: PodcastRouteBrief[];
+}): Promise<PodcastRouteDecision[]> {
+  if (params.briefs.length === 0) return [];
+  const envelope =
+    `Classify each of ${params.briefs.length} YouTube channels independently. Return exactly one JSON array item per brief, in order.\n` +
+    `A podcast channel means the channel itself owns, hosts, or produces a recurring audio/video podcast show. An interview series alone is not enough unless the evidence identifies it as a podcast.\n` +
+    `Do NOT classify a channel as a podcast merely because it appeared in a podcast-related search, its owner was a guest elsewhere, one video mentions a podcast, or titles contain generic words like episode, interview, guest, conversation, or a number.\n` +
+    `Use the channel name, description, and repeated recent-title patterns as evidence of who produces the show. If the evidence is mixed or uncertain, set podcast=false and confidence below 0.85.\n` +
+    `Each object must contain leadRef (1-based brief number), podcast (boolean), confidence (0 to 1), and reason (brief evidence-based explanation). Never merge briefs.\n\n`;
+  const fullPrompt = envelope + params.briefs.map((brief, i) =>
+    `=== BRIEF ${i + 1} ===\n${JSON.stringify({
+      channelName: brief.channelName,
+      channelDescription: brief.description.slice(0, 2500),
+      qualifyingVideo: brief.sourceVideoTitle,
+      recentVideoTitles: brief.recentTitles.slice(0, 20),
+    })}`
+  ).join("\n\n");
+  const text = await geminiRequest({
+    apiKey: params.apiKey,
+    model: params.model,
+    prompt: fullPrompt,
+    schema: ROUTE_ARRAY_SCHEMA,
+    maxOutputTokens: Math.max(1024, params.briefs.length * 220),
+  });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("Gemini routing classifier returned malformed JSON");
+  }
+  if (!Array.isArray(parsed) || parsed.length !== params.briefs.length) {
+    throw new Error(`Gemini routing classifier returned ${Array.isArray(parsed) ? parsed.length : "a non-array"} results for ${params.briefs.length} leads`);
+  }
+  const byRef = new Map<number, PodcastRouteDecision>();
+  for (const item of parsed) {
+    const ref = Number(item?.leadRef);
+    if (!Number.isInteger(ref) || ref < 1 || ref > params.briefs.length || byRef.has(ref) || typeof item?.podcast !== "boolean") {
+      throw new Error("Gemini routing classifier returned invalid or duplicate lead references");
+    }
+    const confidence = Number(item.confidence);
+    const normalizedConfidence = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+    const reason = String(item.reason ?? "No clear first-party podcast evidence; using standard routing.").slice(0, 260);
+    const acceptedAsPodcast = item.podcast === true && normalizedConfidence >= 0.85;
+    byRef.set(ref, {
+      podcast: acceptedAsPodcast,
+      confidence: normalizedConfidence,
+      reason: item.podcast === true && !acceptedAsPodcast
+        ? `Model confidence ${Math.round(normalizedConfidence * 100)}% was below the 85% podcast threshold; standard routing selected. ${reason}`.slice(0, 300)
+        : reason,
+    });
+  }
+  if (byRef.size !== params.briefs.length) throw new Error("Gemini routing classifier omitted one or more leads");
+  return Array.from({ length: params.briefs.length }, (_, i) => byRef.get(i + 1)!);
 }
 
 /** Which generateContent-capable models does this key actually have? */

@@ -134,6 +134,13 @@ Logic resides in `src/lib/pipeline.ts`. The pipeline is **batch-processed** and 
   >180s long) and probes `/shorts/` only for the ambiguous 61–180s band.
 
 ### Stage 02: Generate (AI)
+- **Routing**: automatic podcast-vs-standard decisions are made by the configured Gemini/local model
+  from the channel name, description, and recent titles before email generation. It requires evidence
+  that the channel itself produces a recurring show; a search query, one-off guest appearance,
+  generic “episode/interview” wording, or numbered videos are insufficient. AI route and rationale
+  are stored for consistent generation/attachments and shown on lead cards. It adds one compact
+  classifier request per Gemini generation batch (or one local-model classification per lead).
+  Uncertain or unavailable classification safely defaults to Standard; per-lead manual overrides still win.
 - **Podcast angle**: `src/lib/podcastAngle.ts` selects PACKAGING, BREAKOUT, CLIPS, or WORKLOAD
   from stored long-form episode titles/views/age and channel Shorts count. The selected angle,
   computed evidence, best episode label and views are prepended before the podcast prompt; the
@@ -777,7 +784,7 @@ cannot download a browser) against the running app with seeded data, not by insp
 
 | Check | Result |
 |---|---|
-| Discovery provenance | Automatic routing reads all YouTube queries that surfaced the channel; podcast-specific query terms are a strong podcast signal |
+| Discovery provenance | Search queries are context only and never decide routing; the configured AI classifies whether the channel itself produces a recurring show |
 | Channel evidence | Detection also considers channel names/descriptions, qualifying video titles, recurring episode numbering, and repeated guest/interview formats |
 | Lead detail transparency | Automatic mode shows the evidence that produced its classification |
 | Manual routing override | Explicit per-lead podcast/standard selection continues to take precedence |

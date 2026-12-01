@@ -9,6 +9,14 @@ calendar-driven (`v1.0`, `v1.1`, …) because this is a locally-run application.
 
 ---
 
+## [Unreleased] — 2026-11-12 (v1.27)
+
+### Fixed — stop over-routing discovery results as podcasts
+- Classify automatic podcast routing with the configured Gemini/local model using channel ownership evidence and confidence; podcast-search queries, one-off guest appearances, generic “episode/interview” wording, and numbered videos are not sufficient.
+- Store the AI decision/reason for consistent prompt and attachment routing, surface AI vs manual routing on leads, and default to Standard when the classifier is unavailable or unsure.
+
+---
+
 ## [Unreleased] — 2026-11-12 (v1.26)
 
 ### Improved — clarify click-tracking requirements and exclude canary clicks
