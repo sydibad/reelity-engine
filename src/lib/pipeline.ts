@@ -9,7 +9,7 @@ import {
 } from "./youtube";
 import { computeMetrics, extractPublicEmail } from "./metrics";
 import type { GeminiAnalysis } from "./gemini";
-import { analyzeMany, analyzeOne, getLLMConfig } from "./llm";
+import { analyzeMany, analyzeOne, classifyPodcastRoutes, getLLMConfig } from "./llm";
 import { createDraft, deleteDraft, sendMessage } from "./gmail";
 import { logActivity } from "./activity";
 import { generateTrackingToken, wrapLinks, appendPixel } from "./tracking";
@@ -359,11 +359,68 @@ function fillPromptPlaceholders(
 
 /* Builds the full prompt for one lead (fetch videos, compute metrics). */
 function resolvePodcastRoute(lead: Lead, titles: string[]): boolean {
-  return lead.podcastMode ?? isPodcast(lead.channelName ?? "", titles, {
+  return lead.podcastMode ?? lead.podcastDetected ?? isPodcast(lead.channelName ?? "", titles, {
     sourceBatch: lead.sourceBatch,
     channelDescription: lead.channelDescription,
     sourceVideoTitle: lead.sourceVideoTitle,
   });
+}
+
+async function classifyAutomaticPodcastRoutes(
+  batch: Lead[],
+  llm: Awaited<ReturnType<typeof getLLMConfig>>,
+  gapMs: number
+): Promise<void> {
+  const pending = batch.filter((lead) => lead.podcastMode === null && lead.podcastDetected === null);
+  if (!pending.length) return;
+
+  const videoRows = await db
+    .select({ leadId: leadVideos.leadId, title: leadVideos.title })
+    .from(leadVideos)
+    .where(inArray(leadVideos.leadId, pending.map((lead) => lead.id)));
+  const titlesByLead = new Map<number, string[]>();
+  for (const row of videoRows) {
+    if (!row.title) continue;
+    const titles = titlesByLead.get(row.leadId) ?? [];
+    titles.push(row.title);
+    titlesByLead.set(row.leadId, titles);
+  }
+
+  let decisions: Awaited<ReturnType<typeof classifyPodcastRoutes>>;
+  let fallbackReason: string | null = null;
+  try {
+    if (llm.provider === "gemini") await waitForGeminiSlot(gapMs);
+    decisions = await classifyPodcastRoutes(llm, pending.map((lead) => ({
+      channelName: lead.channelName ?? "",
+      description: lead.channelDescription ?? "",
+      sourceVideoTitle: lead.sourceVideoTitle ?? "",
+      recentTitles: titlesByLead.get(lead.id) ?? [],
+    })), gapMs);
+  } catch (error) {
+    fallbackReason = `AI routing unavailable (${error instanceof Error ? error.message : "classifier error"}); defaulted to standard to avoid a false podcast classification.`;
+    console.warn(`[generate] ${fallbackReason}`);
+    decisions = pending.map(() => ({ podcast: false, confidence: 0, reason: fallbackReason! }));
+  }
+
+  for (let i = 0; i < pending.length; i++) {
+    const lead = pending[i];
+    const decision = decisions[i];
+    lead.podcastDetected = decision.podcast;
+    lead.podcastRouteReason = decision.reason;
+    await db.update(leads).set({
+      podcastDetected: decision.podcast,
+      podcastRouteReason: decision.reason,
+      updatedAt: new Date(),
+    }).where(eq(leads.id, lead.id));
+    const route = decision.podcast ? "PODCAST" : "STANDARD";
+    const message = `AI routing for ${lead.channelName ?? `lead #${lead.id}`}: ${route} (${Math.round(decision.confidence * 100)}% confidence) — ${decision.reason}`;
+    console.info(`[generate] lead=${lead.id} ${message}`);
+    try {
+      await logActivity(message, { leadId: lead.id, level: "info", stage: "generate" });
+    } catch (error) {
+      console.warn(`[generate] Could not log route decision for lead=${lead.id}:`, error);
+    }
+  }
 }
 
 function episodeAgeDays(publishedAt: string | null): number {
@@ -553,6 +610,8 @@ async function applyAnalysis(
       niche,
       leadScore: score,
       status,
+      // Regenerated copy changes its offer/routing; require fresh human approval.
+      approved: false,
       error: needsReview ? "Email routing validation failed after two retries; manual review required." : null,
       updatedAt: new Date(),
     })
@@ -613,6 +672,7 @@ export async function runGenerate(opts: {
 
   for (let i = 0; i < queue.length; i += chunkSize) {
     const chunk = queue.slice(i, i + chunkSize);
+    await classifyAutomaticPodcastRoutes(chunk, llm, gapMs);
 
     // Build prompts (fast, local DB work — no API pressure).
     const prepared: Array<{

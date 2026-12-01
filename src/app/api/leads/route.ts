@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     }
     const items = rows.map((lead) => ({
       ...lead,
-      resolvedPodcastMode: lead.podcastMode ?? analyzePodcast(
+      resolvedPodcastMode: lead.podcastMode ?? lead.podcastDetected ?? analyzePodcast(
         lead.channelName ?? "",
         titlesByLead.get(lead.id) ?? [lead.sourceVideoTitle ?? ""],
         {
@@ -87,6 +87,11 @@ export async function GET(request: Request) {
           sourceVideoTitle: lead.sourceVideoTitle,
         }
       ).isPodcast,
+      resolvedPodcastSource: lead.podcastMode !== null
+        ? "manual"
+        : lead.podcastDetected !== null
+          ? lead.podcastRouteReason?.startsWith("AI routing unavailable") ? "fallback" : "ai"
+          : "heuristic",
     }));
     return Response.json({ items, total: totalRows[0]?.c ?? rows.length });
   } catch (e) {
