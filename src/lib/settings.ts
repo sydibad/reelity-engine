@@ -39,6 +39,7 @@ export const SETTING_KEYS = {
   // Native YouTube lead discovery
   discoveryConfig: "DISCOVERY_CONFIG",
   discoveryScheduleEnabled: "DISCOVERY_SCHEDULE_ENABLED",
+  discoveryKeywordRotation: "DISCOVERY_KEYWORD_ROTATION",
   // Outcome Tracking (Cloudflare Worker)
   trackingDomain: "TRACKING_DOMAIN",
   trackingApiKey: "TRACKING_API_KEY",
