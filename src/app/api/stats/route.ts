@@ -111,6 +111,7 @@ export async function GET() {
     const [
       ytKey,
       geminiKey,
+      trackingDomain,
       geminiModel,
       sheetId,
       sheetServiceAccount,
@@ -120,6 +121,7 @@ export async function GET() {
     ] = await Promise.all([
       getSetting(SETTING_KEYS.youtubeApiKey),
       getSetting(SETTING_KEYS.geminiApiKey),
+      getSetting(SETTING_KEYS.trackingDomain),
       getSetting(SETTING_KEYS.geminiModel),
       getSetting(SETTING_KEYS.sheetId),
       getSetting(SETTING_KEYS.sheetServiceAccount),
@@ -127,6 +129,25 @@ export async function GET() {
       getSetting(SETTING_KEYS.localLlmBaseUrl),
       getSetting(SETTING_KEYS.localLlmModel),
     ]);
+    let cloudflare = false;
+    let cfRay: string | null = null;
+    if (trackingDomain) {
+      try {
+        const workerUrl = new URL(trackingDomain);
+        if (workerUrl.protocol === "https:") {
+          const health = await fetch(`${workerUrl.origin}/health`, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(4000),
+          });
+          cfRay = health.headers.get("cf-ray");
+          const payload = health.ok ? await health.json().catch(() => null) as { ok?: boolean } | null : null;
+          cloudflare = health.ok && payload?.ok === true && Boolean(cfRay);
+        }
+      } catch {
+        cloudflare = false;
+      }
+    }
+
     const sendDailyLimit = await getSendDailyLimit();
     const effectiveProvider = llmProvider === "local" ? "local" : "gemini";
     const localReady = Boolean((localBaseUrl ?? "").trim() && (localModel ?? "").trim());
@@ -171,6 +192,8 @@ export async function GET() {
         geminiModel: geminiModel || DEFAULT_GEMINI_MODEL,
         sendDailyLimit,
         sheet: Boolean(sheetId && sheetServiceAccount),
+        cloudflare,
+        cfRay,
         // v1.2: the sheet is an output mirror, so "reuse sheet research" mode
         // no longer exists — research always deep-enriches.
         sheetReuse: false,

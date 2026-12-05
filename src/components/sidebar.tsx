@@ -16,6 +16,7 @@ import {
   Table2,
   Sparkles,
   Mail,
+  Cloud,
   Menu,
   X,
 } from "lucide-react";
@@ -40,6 +41,8 @@ interface IntegrationState {
   gmail: boolean;
   gmailEmail: string | null;
   sheet: boolean;
+  cloudflare: boolean;
+  cfRay: string | null;
   sheetReuse?: boolean;
 }
 
@@ -158,7 +161,7 @@ export function Sidebar() {
           >
             Connections
             <span className="flex gap-1.5">
-              {[integ?.youtube, integ?.llmReady, integ?.gmail, integ?.sheet].map((ok, i) => (
+              {[integ?.youtube, integ?.llmReady, integ?.gmail, integ?.sheet, integ?.cloudflare].map((ok, i) => (
                 <span key={i} className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-signal" : "bg-zinc-700"}`} />
               ))}
             </span>
@@ -257,6 +260,16 @@ export function Sidebar() {
               <Mail className="h-3 w-3 text-zinc-600" />
               <span className={integ?.gmail ? "text-zinc-400" : ""}>
                 {integ?.gmailEmail ?? "Gmail"}
+              </span>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Dot ok={integ?.cloudflare} />
+              <Cloud className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+              <span className="min-w-0">
+                <span className={integ?.cloudflare ? "text-zinc-400" : ""}>Cloudflare</span>
+                <span className="mt-0.5 block truncate text-[8px] text-zinc-600" title={`cf-ray: ${integ?.cfRay ?? "unavailable"}`}>
+                  cf-ray: {integ?.cfRay ?? "unavailable"}
+                </span>
               </span>
             </div>
           </div>

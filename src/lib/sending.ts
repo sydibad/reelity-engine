@@ -66,14 +66,28 @@ export async function sentTodayCount(): Promise<number> {
   return rows[0]?.c ?? 0;
 }
 
-async function lastSendAt(): Promise<Date | null> {
+/** Existing first sends plus follow-ups sent today, for follow-up gating only. */
+async function sentTodayCountIncludingFollowups(): Promise<number> {
+  const start = startOfLocalDay();
   const rows = await db
-    .select({ at: leads.sentAt })
+    .select({ c: sql<number>`(count(*) filter (where ${leads.sentAt} >= ${start}) + count(*) filter (where ${leads.lastFollowupAt} >= ${start}))::int` })
     .from(leads)
-    .where(sql`${leads.sentAt} is not null`)
-    .orderBy(sql`${leads.sentAt} desc`)
-    .limit(1);
-  return rows[0]?.at ? new Date(rows[0].at) : null;
+    .where(sql`${leads.sentAt} >= ${start} or ${leads.lastFollowupAt} >= ${start}`);
+  return rows[0]?.c ?? 0;
+}
+
+async function lastSendAt(includeFollowups = false): Promise<Date | null> {
+  const [sendRows, followupRows] = await Promise.all([
+    db.select({ at: sql<Date | null>`max(${leads.sentAt})` }).from(leads)
+      .where(sql`${leads.sentAt} is not null`),
+    includeFollowups
+      ? db.select({ at: sql<Date | null>`max(${leads.lastFollowupAt})` }).from(leads)
+          .where(sql`${leads.lastFollowupAt} is not null`)
+      : Promise.resolve([] as Array<{ at: Date | null }>),
+  ]);
+  const sentAt = sendRows[0]?.at ? new Date(sendRows[0].at) : null;
+  const followupAt = followupRows[0]?.at ? new Date(followupRows[0].at) : null;
+  return !sentAt ? followupAt : !followupAt ? sentAt : sentAt > followupAt ? sentAt : followupAt;
 }
 
 export interface SendWindow {
@@ -108,12 +122,13 @@ export async function checkSendHygiene(opts: {
   email?: string | null;
   ignoreInterval?: boolean;
   ignoreWindow?: boolean;
+  includeFollowups?: boolean;
 } = {}): Promise<SendHygiene> {
   const [dailyLimit, sentToday, window, last] = await Promise.all([
     getSendDailyLimit(),
-    sentTodayCount(),
+    opts.includeFollowups ? sentTodayCountIncludingFollowups() : sentTodayCount(),
     getSendWindow(),
-    lastSendAt(),
+    lastSendAt(opts.includeFollowups),
   ]);
 
   const now = new Date();

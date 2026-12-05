@@ -191,10 +191,10 @@ export async function runFollowups(opts: { dryRun?: boolean; limit?: number } = 
       result.skipped++;
       continue;
     }
-    const hygiene = await checkSendHygiene({ email: lead.email });
+    const hygiene = await checkSendHygiene({ email: lead.email, includeFollowups: true });
     if (!hygiene.ok) {
       if (hygiene.reason === "daily_limit" || hygiene.reason === "drip_interval" || hygiene.reason === "outside_window") {
-        break; // global limit — stop the whole run, not just this lead
+        break; // Follow-ups share the existing daily cap and send cadence.
       }
       result.skipped++;
       continue;
