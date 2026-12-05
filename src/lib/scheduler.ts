@@ -109,7 +109,7 @@ export async function runFullAutomation(
     // toggle; the daily scheduler and Run now both honor it.
     if (!options.skipDiscovery) {
       const discoveryConfig = await getDiscoveryConfig();
-      if (discoveryConfig.scheduleEnabled && discoveryConfig.queries.length > 0) {
+      if (discoveryConfig.scheduleEnabled && (discoveryConfig.queries.length > 0 || discoveryConfig.rotateSheetKeywords)) {
         const discovered = await runDiscovery(discoveryConfig, trigger);
         summary.discovered = discovered.imported;
         if (discovered.status === "failed") summary.failed++;

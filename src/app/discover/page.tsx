@@ -25,6 +25,8 @@ import { formatNumber, timeAgo } from "@/lib/constants";
 
 interface DiscoveryConfig {
   queries: string[];
+  rotateSheetKeywords: boolean;
+  keywordsPerCategory: number;
   maxLeads: number;
   resultsPerQuery: number;
   publishedWithinDays: number;
@@ -92,6 +94,8 @@ interface RunResult {
 
 const EMPTY: DiscoveryConfig = {
   queries: [],
+  rotateSheetKeywords: false,
+  keywordsPerCategory: 2,
   maxLeads: 50,
   resultsPerQuery: 50,
   publishedWithinDays: 45,
@@ -202,9 +206,13 @@ export default function DiscoverPage() {
     [config, queryText, countryText, excludeCountryText]
   );
 
+  const activeQueryCount = config.rotateSheetKeywords
+    ? config.keywordsPerCategory * 2
+    : effective.queries.length;
+  const canRunDiscovery = activeQueryCount > 0;
   const estimatedSearchCalls =
-    effective.queries.length * Math.ceil(effective.resultsPerQuery / 50);
-  const estimatedCandidates = effective.queries.length * effective.resultsPerQuery;
+    activeQueryCount * Math.ceil(effective.resultsPerQuery / 50);
+  const estimatedCandidates = activeQueryCount * effective.resultsPerQuery;
 
   const save = async () => {
     setBusy("save");
@@ -279,7 +287,7 @@ export default function DiscoverPage() {
           <Btn
             variant="ghost"
             loading={busy === "run"}
-            disabled={Boolean(busy) || effective.queries.length === 0}
+            disabled={Boolean(busy) || !canRunDiscovery}
             onClick={() => run(false)}
           >
             <Search className="h-3.5 w-3.5" /> Discover &amp; queue
@@ -287,7 +295,7 @@ export default function DiscoverPage() {
           <Btn
             variant="accent"
             loading={busy === "write"}
-            disabled={Boolean(busy) || effective.queries.length === 0}
+            disabled={Boolean(busy) || !canRunDiscovery}
             onClick={() => run(true)}
           >
             <Sparkles className="h-3.5 w-3.5" /> Discover + write copies
@@ -323,12 +331,41 @@ export default function DiscoverPage() {
                 One niche or buyer-intent phrase per line. Use specific terms your ideal clients put
                 in titles: roles, problems, offers, or business models.
               </div>
+              <div className="mt-3 border border-white/[0.08] bg-void/60 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[12px] font-medium text-zinc-200">Rotate keywords from Google Sheets</div>
+                    <div className="mt-1 font-mono text-[9px] leading-relaxed text-zinc-600">
+                      Reads the same connected spreadsheet's <span className="text-zinc-400">Keywords</span> tab: standard terms in A1, podcast terms in A2.
+                    </div>
+                  </div>
+                  <Toggle
+                    checked={config.rotateSheetKeywords}
+                    onChange={(v) => set("rotateSheetKeywords", v)}
+                  />
+                </div>
+                {config.rotateSheetKeywords && (
+                  <div className="mt-3 grid grid-cols-[1fr_auto] items-end gap-3">
+                    <NumField
+                      label="Keywords from each category per run"
+                      value={config.keywordsPerCategory}
+                      onChange={(v) => set("keywordsPerCategory", v)}
+                      hint="Cycles independently through standard and podcast lists"
+                    />
+                    <div className="pb-1 font-mono text-[9px] text-accent">{config.keywordsPerCategory * 2} searches/run</div>
+                  </div>
+                )}
+                <div className="mt-2 font-mono text-[9px] leading-relaxed text-zinc-600">
+                  Separate keywords in each cell with commas or new lines. The list advances on every run; the app never edits this tab.
+                </div>
+              </div>
               <textarea
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                rows={9}
+                disabled={config.rotateSheetKeywords}
+                rows={config.rotateSheetKeywords ? 5 : 9}
                 placeholder={"saas founder\nfinancial coach\nbusiness coach\nreal estate investor"}
-                className="mt-3 w-full resize-y border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
+                className={`mt-3 w-full resize-y border border-white/[0.09] bg-void px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-200 placeholder:text-zinc-700 ${config.rotateSheetKeywords ? "opacity-50" : ""}`}
               />
 
               <div className="mt-4 grid grid-cols-2 gap-3">

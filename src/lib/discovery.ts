@@ -13,12 +13,15 @@ import { extractPublicEmail } from "./metrics";
 import { filterDeletedLeads } from "./deleted-leads";
 import { filterSuppressed } from "./suppression";
 import { getSetting, setSetting, SETTING_KEYS } from "./settings";
+import { a1Range, fetchSheetValues, parseServiceAccount, parseSpreadsheetId } from "./google-sheets";
 import { logActivity } from "./activity";
 import { ensureSchema } from "./schema-check";
 import { scheduleSheetSync } from "./sheet-sync";
 
 export interface DiscoveryConfig {
   queries: string[];
+  rotateSheetKeywords: boolean;
+  keywordsPerCategory: number;
   maxLeads: number;
   resultsPerQuery: number;
   publishedWithinDays: number;
@@ -39,6 +42,8 @@ export interface DiscoveryConfig {
 
 export const DEFAULT_DISCOVERY_CONFIG: DiscoveryConfig = {
   queries: ["saas founder", "financial coach", "business coach"],
+  rotateSheetKeywords: false,
+  keywordsPerCategory: 2,
   maxLeads: 50,
   resultsPerQuery: 50,
   publishedWithinDays: 45,
@@ -121,6 +126,8 @@ export function normalizeDiscoveryConfig(raw: unknown): DiscoveryConfig {
     : [];
   return {
     queries,
+    rotateSheetKeywords: x.rotateSheetKeywords === true,
+    keywordsPerCategory: int(x.keywordsPerCategory, 2, 1, 10),
     maxLeads: int(x.maxLeads, 50, 1, 500),
     // Max 4 pages/query. This prevents an accidental burn of the Search
     // Queries daily bucket while still allowing broad discovery.
@@ -165,6 +172,69 @@ export async function saveDiscoveryConfig(config: DiscoveryConfig): Promise<void
     SETTING_KEYS.discoveryScheduleEnabled,
     normalized.scheduleEnabled ? "true" : "false"
   );
+}
+
+function splitKeywordCell(raw: string): string[] {
+  const seen = new Set<string>();
+  return raw
+    .split(/[\n,;|]+/)
+    .map((word) => word.replace(/^\s*[-*•]\s*/, "").trim())
+    .filter((word) => {
+      const key = word.toLocaleLowerCase();
+      if (!word || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+interface KeywordRotationState {
+  standard: number;
+  podcast: number;
+}
+
+async function rotateSheetKeywords(config: DiscoveryConfig): Promise<DiscoveryConfig> {
+  const [serviceAccountRaw, spreadsheetRaw] = await Promise.all([
+    getSetting(SETTING_KEYS.sheetServiceAccount),
+    getSetting(SETTING_KEYS.sheetId),
+  ]);
+  if (!serviceAccountRaw || !spreadsheetRaw) {
+    throw new Error("Connect Google Sheets on the Source page before enabling keyword rotation.");
+  }
+
+  const table = await fetchSheetValues({
+    sa: parseServiceAccount(serviceAccountRaw),
+    spreadsheetId: parseSpreadsheetId(spreadsheetRaw),
+    tab: a1Range("Keywords", "A1:A2"),
+  });
+  const row2 = table.rowNumbers.indexOf(2);
+  const standard = splitKeywordCell(table.headers[0] ?? "");
+  const podcast = splitKeywordCell(row2 >= 0 ? table.rows[row2]?.[0] ?? "" : "");
+  if (!standard.length || !podcast.length) {
+    throw new Error('The "Keywords" tab needs standard keywords in A1 and podcast keywords in A2. Separate terms with commas or new lines.');
+  }
+
+  let state: KeywordRotationState = { standard: 0, podcast: 0 };
+  try {
+    const raw = await getSetting(SETTING_KEYS.discoveryKeywordRotation);
+    const parsed = JSON.parse(raw ?? "{}");
+    state = {
+      standard: Number.isSafeInteger(parsed?.standard) && parsed.standard >= 0 ? parsed.standard : 0,
+      podcast: Number.isSafeInteger(parsed?.podcast) && parsed.podcast >= 0 ? parsed.podcast : 0,
+    };
+  } catch { /* begin at the first keyword in each category */ }
+
+  const takeNext = (words: string[], startAt: number) => {
+    const count = Math.min(config.keywordsPerCategory, words.length);
+    const selected = Array.from({ length: count }, (_, i) => words[(startAt + i) % words.length]);
+    return { selected, next: (startAt + count) % words.length };
+  };
+  const standardBatch = takeNext(standard, state.standard % standard.length);
+  const podcastBatch = takeNext(podcast, state.podcast % podcast.length);
+  await setSetting(SETTING_KEYS.discoveryKeywordRotation, JSON.stringify({
+    standard: standardBatch.next,
+    podcast: podcastBatch.next,
+  }));
+  return { ...config, queries: [...standardBatch.selected, ...podcastBatch.selected] };
 }
 
 function passesVideo(video: RecentVideo, cfg: DiscoveryConfig): boolean {
@@ -218,8 +288,11 @@ export async function runDiscovery(
   await ensureSchema();
   const apiKey = await getSetting(SETTING_KEYS.youtubeApiKey);
   if (!apiKey) throw new Error("YOUTUBE_API_KEY is not configured — add it in Connections.");
-  const cfg = normalizeDiscoveryConfig(input);
-  if (cfg.queries.length === 0) throw new Error("Add at least one search query.");
+  const normalizedConfig = normalizeDiscoveryConfig(input);
+  const cfg = normalizedConfig.rotateSheetKeywords
+    ? await rotateSheetKeywords(normalizedConfig)
+    : normalizedConfig;
+  if (cfg.queries.length === 0) throw new Error("Add at least one search query, or enable the Google Sheets keyword bank.");
 
   const runRows = await db
     .insert(discoveryRuns)
