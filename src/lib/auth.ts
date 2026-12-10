@@ -125,7 +125,9 @@ export const auth = betterAuth({
         // the explicitly configured, Google-verified initial administrator.
         before: async (user, context) => {
           const path = context?.path ?? "";
-          const isGoogleCallback = path.includes("callback/google");
+          // Better Auth exposes the registered route template as `path` (the
+          // provider is a route param), so inspect params.id for the provider.
+          const isGoogleCallback = path === "/callback/:id" && context?.params?.id === "google";
           const isBootstrapAdmin = Boolean(
             initialAdminEmail &&
             user.email.toLowerCase() === initialAdminEmail &&
