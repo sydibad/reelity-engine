@@ -7,17 +7,27 @@ import { activityLog, authAccount, authSession, authUser, authVerification } fro
 
 const initialAdminEmail = (process.env.INITIAL_ADMIN_EMAIL || "reelity.io@gmail.com").trim().toLowerCase();
 const secret = process.env.BETTER_AUTH_SECRET;
-if (process.env.NODE_ENV === "production" && (!secret || secret.length < 32)) {
-  throw new Error("BETTER_AUTH_SECRET must be configured with at least 32 characters.");
-}
-if (process.env.NODE_ENV === "production" && !process.env.BETTER_AUTH_URL) {
-  throw new Error("BETTER_AUTH_URL must be set to the canonical application origin.");
-}
-if (process.env.NODE_ENV === "production" && (!process.env.GOOGLE_AUTH_CLIENT_ID || !process.env.GOOGLE_AUTH_CLIENT_SECRET)) {
-  throw new Error("Google OAuth client credentials are required for the initial administrator sign-in.");
-}
-if (process.env.NODE_ENV === "production" && (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD || !process.env.SMTP_FROM)) {
-  throw new Error("SMTP_HOST, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM are required for account email.");
+
+/**
+ * Validate deployment secrets when auth is actually used, not at module import.
+ * Next.js imports route modules during `next build`, where runtime-only secrets
+ * are commonly unavailable. Requests still fail closed if production is
+ * started without the required configuration.
+ */
+export function assertAuthConfiguration() {
+  if (process.env.NODE_ENV !== "production") return;
+  if (!secret || secret.length < 32) {
+    throw new Error("BETTER_AUTH_SECRET must be configured with at least 32 characters.");
+  }
+  if (!process.env.BETTER_AUTH_URL) {
+    throw new Error("BETTER_AUTH_URL must be set to the canonical application origin.");
+  }
+  if (!process.env.GOOGLE_AUTH_CLIENT_ID || !process.env.GOOGLE_AUTH_CLIENT_SECRET) {
+    throw new Error("Google OAuth client credentials are required for the initial administrator sign-in.");
+  }
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD || !process.env.SMTP_FROM) {
+    throw new Error("SMTP_HOST, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM are required for account email.");
+  }
 }
 
 const smtpHost = process.env.SMTP_HOST;
