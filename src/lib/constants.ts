@@ -213,6 +213,7 @@ export interface StatsPayload {
 export interface ActivityItem {
   id: number;
   leadId: number | null;
+  actorName?: string | null;
   level: "info" | "success" | "warn" | "error";
   stage: string | null;
   message: string;

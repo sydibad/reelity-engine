@@ -106,7 +106,7 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
           <h1 className="mt-0 font-display text-4xl font-semibold tracking-tight text-white">
-            Command Center
+            Dashboard
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">

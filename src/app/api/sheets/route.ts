@@ -3,6 +3,7 @@ import { parseServiceAccount, parseSpreadsheetId } from "@/lib/google-sheets";
 import { getSheetSyncStatus, syncToSheet } from "@/lib/sheet-sync";
 import { describeError } from "@/lib/errors";
 import { ensureSchema } from "@/lib/schema-check";
+import { logActivityForRequest } from "@/lib/activity";
 
 // v1.2 — the spreadsheets route flipped direction: it no longer imports leads
 // from a sheet, it configures and triggers the Postgres → Sheets mirror.
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
         if (typeof body.enabled === "boolean") {
           await setSetting(SETTING_KEYS.sheetSyncEnabled, body.enabled ? "true" : "false");
         }
+        await logActivityForRequest(request, "Updated Google Sheets connection", { stage: "connections" });
         return Response.json({ ok: true, serviceAccountEmail: sa.client_email });
       }
 
@@ -60,6 +62,7 @@ export async function POST(request: Request) {
       if (typeof body.enabled === "boolean") {
         await setSetting(SETTING_KEYS.sheetSyncEnabled, body.enabled ? "true" : "false");
       }
+      await logActivityForRequest(request, "Updated Google Sheets connection", { stage: "connections" });
       return Response.json({ ok: true });
     }
 
@@ -76,6 +79,7 @@ export async function POST(request: Request) {
       // force: rewrite the Activity tab too, so a manual "Sync now" always
       // reconciles rather than only appending what is new.
       const result = await syncToSheet({ force: true });
+      await logActivityForRequest(request, "Triggered Google Sheets sync", { stage: "connections" });
       return Response.json(result);
     }
 

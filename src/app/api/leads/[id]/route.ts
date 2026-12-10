@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { leads, leadVideos } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { invalidateDeletedLeadCache, rememberDeletedLead } from "@/lib/deleted-leads";
 import { isSuppressed } from "@/lib/suppression";
 import { scheduleSheetSync } from "@/lib/sheet-sync";
@@ -127,8 +127,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
 
     await db.update(leads).set(patch).where(eq(leads.id, leadId));
+    await logActivityForRequest(request, `Updated lead ${current.channelName ?? `#${leadId}`}`, {
+      leadId,
+      level: "info",
+      stage: "leads",
+    });
     if (current.status === "needs_review" && typeof body.emailCopy === "string" && body.emailCopy.trim()) {
-      await logActivity(`Manual routing review accepted for ${current.channelName ?? `lead #${leadId}`}`, {
+      await logActivityForRequest(request, `Manual routing review accepted for ${current.channelName ?? `lead #${leadId}`}`, {
         leadId,
         level: "info",
         stage: "generate",
@@ -145,7 +150,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
 }
 
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(request: Request, ctx: Ctx) {
   try {
     const { id } = await ctx.params;
     const leadId = parseInt(id, 10);
@@ -169,7 +174,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await db.delete(leadVideos).where(eq(leadVideos.leadId, leadId));
     await db.delete(leads).where(eq(leads.id, leadId));
     scheduleSheetSync();
-    await logActivity(`Deleted lead #${leadId}`, { level: "warn", stage: "leads" });
+    await logActivityForRequest(request, `Deleted lead #${leadId}`, { level: "warn", stage: "leads" });
     return Response.json({ deleted: true, archiveId });
   } catch (e) {
     return Response.json(

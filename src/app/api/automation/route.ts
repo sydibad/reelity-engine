@@ -4,7 +4,7 @@ import {
   isJobRunning,
 } from "@/lib/scheduler";
 import { setSetting, SETTING_KEYS } from "@/lib/settings";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 800;
@@ -28,7 +28,8 @@ export async function POST(request: Request) {
     if (action === "save") {
       if (typeof body.enabled === "boolean") {
         await setSetting(SETTING_KEYS.scheduleEnabled, body.enabled ? "true" : "false");
-        await logActivity(
+        await logActivityForRequest(
+          request,
           body.enabled
             ? `Daily automation enabled for ${String(body.time ?? "").trim() || "the configured time"}`
             : "Daily automation disabled",
@@ -54,7 +55,8 @@ export async function POST(request: Request) {
       if (typeof body.endHour === "number") {
         await setSetting(SETTING_KEYS.autoSendEndHour, String(Math.min(24, Math.max(1, Math.round(body.endHour)))));
       }
-      await logActivity(
+      await logActivityForRequest(
+        request,
         body.enabled
           ? `Auto-send enabled: every ${body.intervalMin ?? "?"}min, ${body.startHour ?? "?"}h–${body.endHour ?? "?"}h`
           : "Auto-send disabled",
@@ -69,6 +71,7 @@ export async function POST(request: Request) {
       }
       // Fire and forget so the HTTP request doesn't block on a long batch;
       // the UI follows progress through the activity feed.
+      await logActivityForRequest(request, "Started manual automation", { stage: "automation" });
       void runFullAutomation("manual");
       return Response.json({ ok: true, started: true });
     }

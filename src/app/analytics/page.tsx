@@ -186,6 +186,18 @@ function FunnelBar({
 
 function TrendPanel({ trend }: { trend: DayRow[] }) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [tooltipIndex, setTooltipIndex] = useState<number | null>(null);
+  const [tooltipVisible, setTooltipVisible] = useState(false);
+  useEffect(() => {
+    if (hoverIndex !== null) {
+      setTooltipIndex(hoverIndex);
+      setTooltipVisible(true);
+      return;
+    }
+    setTooltipVisible(false);
+    const timeout = window.setTimeout(() => setTooltipIndex(null), 160);
+    return () => window.clearTimeout(timeout);
+  }, [hoverIndex]);
   const totals = trend.reduce(
     (sum, day) => ({ sent: sum.sent + day.sent, replied: sum.replied + day.replied, possibleOpens: sum.possibleOpens + day.possibleOpens }),
     { sent: 0, replied: 0, possibleOpens: 0 }
@@ -207,7 +219,7 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
   const sentArea = trend.length ? `${sentPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z` : "";
   const ticks = [...new Set([0, 1, 2, 3].map((i) => Math.round((ceiling * i) / 3)))];
   const dateTicks = [...new Set([0, Math.floor((trend.length - 1) / 2), trend.length - 1])];
-  const hoverDay = hoverIndex === null ? null : trend[hoverIndex];
+  const hoverDay = tooltipIndex === null ? null : trend[tooltipIndex];
   const moveChartPointer = (event: React.MouseEvent<SVGSVGElement>) => {
     if (trend.length < 2) {
       setHoverIndex(trend.length ? 0 : null);
@@ -246,18 +258,23 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
           <div className="grid h-56 place-items-center text-sm text-zinc-500">No sending data in this range.</div>
         ) : (
           <>
-            <div className="mb-1 flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
-              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-200" /> Sent</span>
-              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-blue-400" /> Unique opens</span>
-              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
-              {hoverDay ? (
-                <span className="mx-auto flex basis-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-2.5 py-1 text-[11px] text-zinc-300" aria-live="polite">
-                  <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
-                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
-                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
-                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{hoverDay.replied} replies</span>
-                </span>
-              ) : <span className="ml-auto text-[11px] text-zinc-600">Hover the chart for daily details</span>}
+            <div className="mb-1">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+                <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-200" /> Sent</span>
+                <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-blue-400" /> Unique opens</span>
+                <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
+                {!hoverDay && <span className="ml-auto text-[11px] text-zinc-600">Hover the chart for daily details</span>}
+              </div>
+              {hoverDay && (
+                <div className="mt-2 flex justify-center">
+                  <span className={`inline-flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-3 py-1.5 text-[11px] text-zinc-300 ${tooltipVisible ? "metric-hover-enter" : "metric-hover-exit"}`} aria-live="polite">
+                    <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
+                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
+                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
+                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{hoverDay.replied} replies</span>
+                  </span>
+                </div>
+              )}
             </div>
             <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Interactive daily chart of email sends, unique opens and genuine replies" className="h-[230px] w-full cursor-crosshair sm:h-[280px]" onMouseMove={moveChartPointer} onMouseLeave={() => setHoverIndex(null)}>
               <defs>
@@ -344,7 +361,7 @@ export default function AnalyticsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <h1 className="mt-0 font-display text-4xl font-bold tracking-tight text-white">
-            KPI Dashboard
+            Analytics
           </h1>
           <div className="mt-1 font-mono text-[10px] text-zinc-500">
             {data?.range.label ?? "…"}

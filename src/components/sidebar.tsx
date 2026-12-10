@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -16,19 +15,27 @@ import {
   Sparkles,
   Mail,
   Cloud,
+  UserRound,
+  LogOut,
   Menu,
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
+import { authClient } from "@/lib/auth-client";
+import { BrandLockup } from "@/components/brand-lockup";
 
 const NAV = [
-  { href: "/", label: "Command Center", icon: LayoutDashboard, exact: true },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/leads", label: "Lead Pipeline", icon: Rows3, exact: false },
   { href: "/discover", label: "Discovery Engine", icon: Compass, exact: false },
-  { href: "/analytics", label: "KPI Dashboard", icon: BarChart3, exact: false },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, exact: false },
   { href: "/source", label: "Scheduler", icon: CalendarClock, exact: false },
   { href: "/settings", label: "Connections", icon: SlidersHorizontal, exact: false },
 ];
+
+function StatusDot({ ok }: { ok: boolean | undefined }) {
+  return <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ok ? "#a3e635" : "#3f444c" }} />;
+}
 
 interface IntegrationState {
   youtube: boolean;
@@ -46,7 +53,13 @@ interface IntegrationState {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme } = useTheme();
+  const { data: authSession } = authClient.useSession();
+  const isAdmin = authSession?.user?.role === "admin";
+  const navItems = isAdmin
+    ? [...NAV.slice(0, -1), { href: "/users", label: "Users", icon: UserRound, exact: false }, NAV[NAV.length - 1]]
+    : NAV.slice(0, -1);
   const [integ, setInteg] = useState<IntegrationState | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -87,16 +100,16 @@ export function Sidebar() {
     };
   }, [pathname]);
 
+  if (pathname === "/sign-in" || pathname.startsWith("/reset-password") || pathname.startsWith("/u/")) return null;
+
   const density = theme.sidebarDensity;
   const navPy = density === "compact" ? "py-1.5" : density === "spacious" ? "py-3" : "py-2.5";
   const sectionGap = density === "compact" ? "pb-1" : density === "spacious" ? "pb-3" : "pb-2";
 
-  const Dot = ({ ok }: { ok: boolean | undefined }) => (
-    <span
-      className="inline-block h-1.5 w-1.5 rounded-full"
-      style={{ background: ok ? "#a3e635" : "#3f444c" }}
-    />
-  );
+  async function signOut() {
+    await authClient.signOut();
+    router.push("/sign-in");
+  }
 
   return (
     <>
@@ -112,15 +125,7 @@ export function Sidebar() {
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
         <Link href="/" aria-label="Reelity home" className="ml-auto flex flex-col items-center justify-center">
-          <Image
-            src="/reelity-logo.png"
-            alt="Reelity"
-            width={180}
-            height={64}
-            priority
-            className="h-6 w-auto object-contain"
-          />
-          <span className="mt-0.5 w-[68px] text-center text-[0.4375rem] font-medium leading-none tracking-[0.45em] text-zinc-400">OUTBOUND</span>
+          <BrandLockup size="mobile" priority />
         </Link>
       </header>
 
@@ -138,7 +143,7 @@ export function Sidebar() {
             </button>
           </div>
           <nav className="mt-4 grid gap-2">
-            {NAV.map((item) => {
+            {navItems.map((item) => {
               const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
               const Icon = item.icon;
               return (
@@ -158,17 +163,22 @@ export function Sidebar() {
               );
             })}
           </nav>
-          <Link
-            href="/settings"
-            className="mt-5 flex min-h-12 items-center justify-between border border-white/[0.08] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400"
-          >
-            Connections
-            <span className="flex gap-1.5">
-              {[integ?.youtube, integ?.llmReady, integ?.gmail, integ?.sheet, integ?.cloudflare].map((ok, i) => (
-                <span key={i} className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-signal" : "bg-zinc-700"}`} />
-              ))}
-            </span>
-          </Link>
+          {isAdmin && (
+            <Link
+              href="/settings"
+              className="mt-5 flex min-h-12 items-center justify-between border border-white/[0.08] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400"
+            >
+              Connections
+              <span className="flex gap-1.5">
+                {[integ?.youtube, integ?.llmReady, integ?.gmail, integ?.sheet, integ?.cloudflare].map((ok, i) => (
+                  <span key={i} className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-signal" : "bg-zinc-700"}`} />
+                ))}
+              </span>
+            </Link>
+          )}
+          <button onClick={signOut} className="mt-4 flex min-h-11 w-full items-center gap-3 border border-white/[0.08] px-4 text-left text-sm text-zinc-400 hover:bg-white/[0.04] hover:text-white">
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
         </div>
       )}
 
@@ -179,15 +189,7 @@ export function Sidebar() {
           aria-label="Reelity home"
           className="flex w-full flex-col items-center justify-center border-b border-white/[0.07] px-6 py-4 transition-opacity hover:opacity-80"
         >
-          <Image
-            src="/reelity-logo.png"
-            alt="Reelity"
-            width={240}
-            height={84}
-            priority
-            className="h-[46px] w-auto object-contain"
-          />
-          <span className="mt-1 w-[130px] text-center text-[0.625rem] font-medium leading-none tracking-[0.9em] text-zinc-400">OUTBOUND</span>
+          <BrandLockup size="sidebar" priority />
         </Link>
 
         {/* Nav */}
@@ -195,7 +197,7 @@ export function Sidebar() {
           <div className={`px-2 ${sectionGap} font-mono text-[9px] tracking-[0.3em] text-zinc-600`}>
             SYSTEM
           </div>
-          {NAV.map((item) => {
+            {navItems.map((item) => {
             const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;
             return (
@@ -229,39 +231,39 @@ export function Sidebar() {
         </nav>
 
         {/* Integrations */}
-        <div className="border-t border-white/[0.07] px-5 py-4">
+        {isAdmin && <div className="border-t border-white/[0.07] px-5 py-4">
           <div className={`${sectionGap} font-mono text-[9px] tracking-[0.3em] text-zinc-600`}>
             CONNECTIONS
           </div>
           <div className="space-y-2 font-mono text-[10px] text-zinc-500">
             <div className="flex items-center gap-2.5">
-              <Dot ok={integ?.sheet} />
+              <StatusDot ok={integ?.sheet} />
               <Table2 className="h-3 w-3 text-zinc-600" />
               <span className={integ?.sheet ? "text-zinc-400" : ""}>
                 Google Sheet{integ?.sheet ? " · syncing" : ""}
               </span>
             </div>
             <div className="flex items-center gap-2.5">
-              <Dot ok={integ?.youtube} />
+              <StatusDot ok={integ?.youtube} />
               <Clapperboard className="h-3 w-3 text-zinc-600" />
               <span className={integ?.youtube ? "text-zinc-400" : ""}>YouTube Data API</span>
             </div>
             <div className="flex items-center gap-2.5">
-              <Dot ok={integ?.llmReady} />
+              <StatusDot ok={integ?.llmReady} />
               <Sparkles className="h-3 w-3 text-zinc-600" />
               <span className={integ?.llmReady ? "text-zinc-400" : ""}>
                 {integ?.llmProvider === "local" ? "Local AI" : "Gemini"}
               </span>
             </div>
             <div className="flex items-center gap-2.5">
-              <Dot ok={integ?.gmail} />
+              <StatusDot ok={integ?.gmail} />
               <Mail className="h-3 w-3 text-zinc-600" />
               <span className={integ?.gmail ? "text-zinc-400" : ""}>
                 {integ?.gmailEmail ?? "Gmail"}
               </span>
             </div>
             <div className="flex items-start gap-2.5">
-              <Dot ok={integ?.cloudflare} />
+              <StatusDot ok={integ?.cloudflare} />
               <Cloud className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
               <span className="min-w-0">
                 <span className={integ?.cloudflare ? "text-zinc-400" : ""}>Cloudflare</span>
@@ -271,10 +273,14 @@ export function Sidebar() {
               </span>
             </div>
           </div>
-        </div>
+        </div>}
 
-        <div className="border-t border-white/[0.07] px-5 py-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">
-          LOCAL · v1.7
+        <div className="border-t border-white/[0.07] px-5 py-3">
+          <div className="truncate text-[10px] text-zinc-500" title={authSession?.user?.email ?? ""}>{authSession?.user?.email}</div>
+          <button onClick={signOut} className="mt-2 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-zinc-600 hover:text-white">
+            <LogOut className="h-3 w-3" /> Sign out
+          </button>
+          <div className="mt-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">LOCAL · v1.7</div>
         </div>
       </aside>
     </>

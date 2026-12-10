@@ -12,7 +12,7 @@ import {
 } from "@/lib/youtube";
 import { getDiscoveryConfig } from "@/lib/discovery";
 import { getSetting, SETTING_KEYS } from "@/lib/settings";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import {
   filterDeletedLeads,
   invalidateDeletedLeadCache,
@@ -145,7 +145,7 @@ function parseChannelImport(text: string): { locators: Array<{ locator: ChannelL
   return { locators, invalid, duplicates };
 }
 
-async function completeImport(candidates: ResolvedImportCandidate[], invalid: number, countryExcluded: number, inputDuplicates = 0) {
+async function completeImport(candidates: ResolvedImportCandidate[], invalid: number, countryExcluded: number, request: Request, inputDuplicates = 0) {
   // Keep one row per channel/video within the incoming file, regardless of URL form.
   const seenChannels = new Set<string>();
   const seenVideos = new Set<string>();
@@ -247,7 +247,8 @@ async function completeImport(candidates: ResolvedImportCandidate[], invalid: nu
   const suppressedCount = notDeleted.length - toInsert.length;
   const deletedBlocked = blocked.length;
 
-  await logActivity(
+  await logActivityForRequest(
+    request,
     `Imported ${result.imported} new lead${result.imported === 1 ? "" : "s"}` +
       (duplicates ? ` · ${duplicates} duplicates skipped` : "") +
       (deletedBlocked ? ` · ${deletedBlocked} previously deleted skipped` : "") +
@@ -333,7 +334,7 @@ export async function POST(request: Request) {
     if (candidates.length === 0) {
       return Response.json({ imported: 0, duplicates: 0, deletedBlocked: 0, suppressed: 0, countryExcluded, invalid, importErrors });
     }
-    const imported = await completeImport(candidates, invalid, countryExcluded, inputDuplicates);
+    const imported = await completeImport(candidates, invalid, countryExcluded, request, inputDuplicates);
     return Response.json({ ...imported, importErrors });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Import failed" }, { status: 500 });
@@ -376,7 +377,7 @@ export async function DELETE(request: Request) {
       await db.delete(leads).where(inArray(leads.id, found));
       scheduleSheetSync();
     }
-    await logActivity(`Deleted ${found.length} lead${found.length === 1 ? "" : "s"}`, {
+    await logActivityForRequest(request, `Deleted ${found.length} lead${found.length === 1 ? "" : "s"}`, {
       level: "warn",
       stage: "leads",
     });
