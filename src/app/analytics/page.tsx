@@ -251,7 +251,7 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
               <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-blue-400" /> Unique opens</span>
               <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
               {hoverDay ? (
-                <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-2.5 py-1 text-[11px] text-zinc-300" aria-live="polite">
+                <span className="mx-auto flex basis-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-2.5 py-1 text-[11px] text-zinc-300" aria-live="polite">
                   <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
                   <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
                   <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
