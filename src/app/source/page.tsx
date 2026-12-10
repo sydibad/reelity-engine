@@ -244,10 +244,7 @@ export default function SourcePage() {
     <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
-          <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
-            REELITY / LEAD SOURCE
-          </div>
-          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-white">
+          <h1 className="mt-0 font-display text-4xl font-bold tracking-tight text-white">
             Sheet &amp; Automation
           </h1>
         </div>

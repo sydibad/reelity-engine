@@ -185,6 +185,7 @@ function FunnelBar({
 }
 
 function TrendPanel({ trend }: { trend: DayRow[] }) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const totals = trend.reduce(
     (sum, day) => ({ sent: sum.sent + day.sent, replied: sum.replied + day.replied, possibleOpens: sum.possibleOpens + day.possibleOpens }),
     { sent: 0, replied: 0, possibleOpens: 0 }
@@ -206,13 +207,26 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
   const sentArea = trend.length ? `${sentPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z` : "";
   const ticks = [...new Set([0, 1, 2, 3].map((i) => Math.round((ceiling * i) / 3)))];
   const dateTicks = [...new Set([0, Math.floor((trend.length - 1) / 2), trend.length - 1])];
+  const hoverDay = hoverIndex === null ? null : trend[hoverIndex];
+  const moveChartPointer = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (trend.length < 2) {
+      setHoverIndex(trend.length ? 0 : null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const scale = Math.min(rect.width / W, rect.height / H);
+    const offsetX = (rect.width - W * scale) / 2;
+    const viewX = (event.clientX - rect.left - offsetX) / scale;
+    const progress = Math.max(0, Math.min(1, (viewX - left) / plotW));
+    setHoverIndex(Math.round(progress * (trend.length - 1)));
+  };
 
   return (
     <section className="analytics-trend-panel glass mt-5 overflow-hidden rounded-2xl border border-white/[0.09]">
-      <div className="relative z-10 flex flex-wrap items-end justify-between gap-5 border-b border-white/[0.07] px-5 py-5 sm:px-7">
-        <div>
-          <div className="text-xs font-medium text-zinc-300">Outreach over time</div>
-          <p className="mt-1 text-xs text-zinc-500">Daily sending activity and genuine responses</p>
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-5 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+        <div className="min-w-48">
+          <h2 className="text-xl font-semibold leading-tight tracking-tight text-zinc-100 sm:text-[22px]">Outreach over time</h2>
+          <p className="mt-1.5 text-sm text-zinc-500">Daily sending activity and genuine responses</p>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-3">
           {[
@@ -232,24 +246,34 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
           <div className="grid h-56 place-items-center text-sm text-zinc-500">No sending data in this range.</div>
         ) : (
           <>
-            <div className="mb-1 flex items-center gap-5 text-xs text-zinc-400">
+            <div className="mb-1 flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
               <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-200" /> Sent</span>
-              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-slate-400" /> Unique opens</span>
+              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-blue-400" /> Unique opens</span>
               <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
-              <span className="ml-auto text-[11px] text-zinc-600">Daily volume</span>
+              {hoverDay ? (
+                <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-2.5 py-1 text-[11px] text-zinc-300" aria-live="polite">
+                  <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
+                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
+                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
+                  <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{hoverDay.replied} replies</span>
+                </span>
+              ) : <span className="ml-auto text-[11px] text-zinc-600">Hover the chart for daily details</span>}
             </div>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily email sends and genuine replies" className="h-[230px] w-full sm:h-[280px]">
+            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Interactive daily chart of email sends, unique opens and genuine replies" className="h-[230px] w-full cursor-crosshair sm:h-[280px]" onMouseMove={moveChartPointer} onMouseLeave={() => setHoverIndex(null)}>
               <defs>
                 <linearGradient id="outreach-sent-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d1d5db" stopOpacity=".16"/><stop offset="100%" stopColor="#d1d5db" stopOpacity="0"/></linearGradient>
                 <linearGradient id="outreach-reply-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#6ee7b7" stopOpacity=".11"/><stop offset="100%" stopColor="#6ee7b7" stopOpacity="0"/></linearGradient>
+                <filter id="outreach-soft-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
               </defs>
               {ticks.map((tick, i) => <g key={i}><line x1={left} x2={W-right} y1={y(tick)} y2={y(tick)} stroke="#ffffff" strokeOpacity=".08" strokeDasharray="3 7"/><text x={left-10} y={y(tick)+4} textAnchor="end" fill="#858990" fontSize="11">{tick}</text></g>)}
               <path d={sentArea} fill="url(#outreach-sent-fill)" />
               {replies.length > 1 && <path d={`${replyPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z`} fill="url(#outreach-reply-fill)" />}
-              <path d={sentPath} fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-              <path d={openPath} fill="none" stroke="#8792a1" strokeOpacity=".9" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-              <path d={replyPath} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-              {trend.map((day, i) => <circle key={day.day} cx={x(i)} cy={y(day.replied)} r="3.5" fill="#17191b" stroke="#6ee7b7" strokeWidth="1.5"><title>{day.day}: {day.sent} sent, {day.replied} replies</title></circle>)}
+              <path d={sentPath} fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              <path d={openPath} fill="none" stroke="#60a5fa" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              <path d={replyPath} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              {hoverIndex !== null && <line x1={x(hoverIndex)} x2={x(hoverIndex)} y1={top} y2={top + plotH} stroke="#e5e7eb" strokeOpacity=".22" strokeDasharray="3 5" />}
+              {trend.map((day, i) => <circle key={day.day} cx={x(i)} cy={y(day.replied)} r={hoverIndex === i ? 5 : 3.5} fill="#17191b" stroke="#6ee7b7" strokeWidth={hoverIndex === i ? 2 : 1.5}><title>{day.day}: {day.sent} sent, {day.opened} opens, {day.replied} replies</title></circle>)}
+              {hoverIndex !== null && <><circle cx={x(hoverIndex)} cy={y(trend[hoverIndex].sent)} r="4.5" fill="#17191b" stroke="#d1d5db" strokeWidth="2"/><circle cx={x(hoverIndex)} cy={y(trend[hoverIndex].opened)} r="4" fill="#17191b" stroke="#60a5fa" strokeWidth="2"/></>}
               {dateTicks.map((i) => <text key={i} x={x(i)} y={H-7} textAnchor={i === 0 ? "start" : i === trend.length-1 ? "end" : "middle"} fill="#858990" fontSize="11">{trend[i]?.day.slice(5)}</text>)}
             </svg>
           </>
@@ -319,10 +343,7 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
-          <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
-            REELITY / ANALYTICS
-          </div>
-          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-white">
+          <h1 className="mt-0 font-display text-4xl font-bold tracking-tight text-white">
             KPI Dashboard
           </h1>
           <div className="mt-1 font-mono text-[10px] text-zinc-500">
@@ -457,7 +478,7 @@ export default function AnalyticsPage() {
           <section className="mt-5 grid gap-3 xl:grid-cols-[1.15fr_1fr]">
             <div className="relative min-h-[220px] overflow-hidden rounded-2xl border border-white/[0.11] bg-[linear-gradient(135deg,#202226_0%,#1a1b1e_45%,#141516_100%)] p-6 sm:p-7">
               <div className="pointer-events-none absolute -right-6 -top-10 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(205,211,219,0.10),rgba(205,211,219,0)_68%)]" />
-              <svg aria-hidden="true" viewBox="0 0 300 190" className="pointer-events-none absolute -bottom-4 right-0 h-[88%] w-[44%] min-w-[190px] opacity-45 sm:right-3 sm:w-[42%]">
+              <svg aria-hidden="true" viewBox="0 0 300 190" className="pointer-events-none absolute -bottom-8 right-[18%] h-[58%] w-[36%] min-w-[175px] opacity-30">
                 <defs><linearGradient id="mail-glass" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#e5e7eb" stopOpacity=".16"/><stop offset="1" stopColor="#9ca3af" stopOpacity=".015"/></linearGradient></defs>
                 <g transform="rotate(-9 170 100)">
                   <rect x="93" y="28" width="167" height="119" rx="13" fill="url(#mail-glass)" stroke="#d1d5db" strokeOpacity=".34" />

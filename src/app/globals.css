@@ -366,11 +366,18 @@ body [class*="text-[11px]"] {
 }
 
 .command-center-page .dashboard-outcomes {
-  gap: 1px;
-  overflow: hidden;
+  gap: 10px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.command-center-page .dashboard-outcome-cell {
   border: 1px solid rgba(237, 237, 237, 0.09);
   border-radius: 12px;
-  background: rgba(237, 237, 237, 0.09);
+  background: linear-gradient(145deg, #202124 0%, #1a1b1d 58%, #161719 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.035);
 }
 
 .command-center-page .dashboard-outcome-cell {
@@ -450,8 +457,4 @@ body [class*="text-[11px]"] {
   background: radial-gradient(ellipse, rgba(211,216,223,0.055), transparent 70%);
   content: "";
   pointer-events: none;
-}
-
-.command-center-page .dashboard-outcomes {
-  background: linear-gradient(110deg, rgba(203,208,215,0.12), rgba(203,208,215,0.045));
 }

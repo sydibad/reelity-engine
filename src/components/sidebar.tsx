@@ -111,15 +111,16 @@ export function Sidebar() {
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
-        <Link href="/" aria-label="Reelity home" className="ml-auto flex items-center">
+        <Link href="/" aria-label="Reelity home" className="ml-auto flex flex-col items-center justify-center">
           <Image
             src="/reelity-logo.png"
             alt="Reelity"
             width={180}
             height={64}
             priority
-            className="h-8 w-auto object-contain"
+            className="h-6 w-auto object-contain"
           />
+          <span className="mt-0.5 w-[68px] text-center text-[0.4375rem] font-medium leading-none tracking-[0.45em] text-zinc-400">OUTBOUND</span>
         </Link>
       </header>
 
@@ -176,7 +177,7 @@ export function Sidebar() {
         <Link
           href="/"
           aria-label="Reelity home"
-          className="flex items-center justify-start border-b border-white/[0.07] px-6 py-4 transition-opacity hover:opacity-80"
+          className="flex w-full flex-col items-center justify-center border-b border-white/[0.07] px-6 py-4 transition-opacity hover:opacity-80"
         >
           <Image
             src="/reelity-logo.png"
@@ -186,6 +187,7 @@ export function Sidebar() {
             priority
             className="h-[46px] w-auto object-contain"
           />
+          <span className="mt-1 w-[130px] text-center text-[0.625rem] font-medium leading-none tracking-[0.9em] text-zinc-400">OUTBOUND</span>
         </Link>
 
         {/* Nav */}

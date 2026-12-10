@@ -105,11 +105,9 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">REELITY / COMMAND CENTER</div>
-          <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight text-white">
+          <h1 className="mt-0 font-display text-4xl font-semibold tracking-tight text-white">
             Command Center
           </h1>
-          <p className="mt-1 text-sm text-zinc-500">YouTube outreach overview</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[12px] text-zinc-500">{today}</span>
@@ -260,6 +258,20 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Pipeline */}
+      <Panel className="mt-6">
+        <PanelHeader
+          title="Pipeline stages"
+          className="dashboard-panel-header"
+          right={
+            <span className="text-[11px] text-zinc-500">
+              Discover → research → write → review → send
+            </span>
+          }
+        />
+        <RunControls stats={stats} onRefresh={refresh} />
+      </Panel>
+
       {/* A/B quick view */}
       {stats?.variants && stats.variants.length > 0 && (
         <Panel className="mt-6">
@@ -313,20 +325,6 @@ export default function DashboardPage() {
           </div>
         </Panel>
       )}
-
-      {/* Pipeline */}
-      <Panel className="mt-6">
-        <PanelHeader
-          title="Pipeline stages"
-          className="dashboard-panel-header"
-          right={
-            <span className="text-[11px] text-zinc-500">
-              Discover → research → write → review → send
-            </span>
-          }
-        />
-        <RunControls stats={stats} onRefresh={refresh} />
-      </Panel>
 
       {/* Activity + attention */}
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
