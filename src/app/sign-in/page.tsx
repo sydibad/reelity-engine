@@ -8,7 +8,7 @@ import { ReelityMistBackground } from "@/components/reelity-mist-background";
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={<div className="-ml-60 min-h-screen bg-[#101113]" />}>
+    <Suspense fallback={<div className="public-fullscreen-page -ml-60 min-h-screen bg-[#101113]" />}>
       <SignInForm />
     </Suspense>
   );
@@ -82,7 +82,7 @@ function SignInForm() {
   }
 
   return (
-    <main className="signin-surface -ml-60 relative flex min-h-screen bg-[#101113] text-zinc-100">
+    <main className="public-fullscreen-page signin-surface -ml-60 relative flex min-h-screen bg-[#101113] text-zinc-100">
       <aside className="relative hidden w-[46%] flex-col justify-between overflow-hidden border-r border-white/[0.08] bg-[#141517] px-12 py-10 lg:flex xl:px-16 xl:py-12">
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300/30 to-transparent" />
         <BrandLockup size="signIn" className="relative items-start" priority />

@@ -529,6 +529,64 @@ body [class*="text-[11px]"] {
   pointer-events: none;
 }
 
+.analytics-metric-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease;
+}
+
+.analytics-metric-slot.is-visible {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.analytics-metric-slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes analytics-chart-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.analytics-trend-chart {
+  animation: analytics-chart-reveal 520ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes analytics-area-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.analytics-area-fill {
+  opacity: 0;
+  animation: analytics-area-reveal 700ms ease-out 120ms both;
+}
+
+.analytics-area-fill-delayed {
+  animation-delay: 220ms;
+}
+
+@keyframes analytics-line-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.analytics-series-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: analytics-line-draw 900ms cubic-bezier(0.22, 0.75, 0.25, 1) both;
+}
+
+.analytics-series-line-open {
+  animation-delay: 100ms;
+}
+
+.analytics-series-line-reply {
+  animation-delay: 200ms;
+}
+
 @keyframes analytics-metric-enter {
   from { opacity: 0; transform: translateY(7px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -551,5 +609,16 @@ body [class*="text-[11px]"] {
   .metric-hover-enter,
   .metric-hover-exit {
     animation-duration: 1ms;
+  }
+
+  .analytics-metric-slot {
+    transition-duration: 1ms;
+  }
+
+  .analytics-trend-chart,
+  .analytics-area-fill,
+  .analytics-series-line {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
   }
 }
