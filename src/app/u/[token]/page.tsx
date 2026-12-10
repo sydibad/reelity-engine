@@ -42,10 +42,7 @@ export default function UnsubscribePage({ params }: { params: Promise<{ token: s
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-6">
       <div className="w-full max-w-md glass p-8">
-        <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
-          REELITY / EMAIL PREFERENCES
-        </div>
-        <h1 className="mt-3 font-display text-2xl font-bold text-white">Unsubscribe</h1>
+        <h1 className="mt-0 font-display text-2xl font-bold text-white">Unsubscribe</h1>
 
         {state === "done" ? (
           <div className="mt-5 flex items-start gap-3 border border-signal/40 bg-signal/5 px-4 py-3">
