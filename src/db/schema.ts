@@ -7,6 +7,7 @@ import {
   real,
   boolean,
   timestamp,
+  jsonb,
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -286,6 +287,13 @@ export const authUser = pgTable("user", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const userPermissions = pgTable("user_permissions", {
+  userId: text("user_id").primaryKey().references(() => authUser.id, { onDelete: "cascade" }),
+  permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const authSession = pgTable("session", {
   id: text("id").primaryKey(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -344,6 +352,18 @@ export const activityLog = pgTable(
  * edited without a migration. Shape: { A: {...}, B: {...} } — see
  * src/lib/variants.ts for the canonical types.
  */
+
+export const userAuditLog = pgTable("user_audit_log", {
+  id: serial("id").primaryKey(),
+  actorId: text("actor_id"),
+  subjectUserId: text("subject_user_id"),
+  action: text("action").notNull(),
+  details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("user_audit_actor_idx").on(t.actorId, t.id),
+  index("user_audit_subject_idx").on(t.subjectUserId, t.id),
+]);
 
 export type Lead = typeof leads.$inferSelect;
 export type LeadVideo = typeof leadVideos.$inferSelect;

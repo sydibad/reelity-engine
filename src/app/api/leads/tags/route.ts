@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { describeError } from "@/lib/errors";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { scheduleSheetSync } from "@/lib/sheet-sync";
 
 export const dynamic = "force-dynamic";
@@ -119,7 +119,8 @@ export async function POST(request: Request) {
 
     if (changed > 0) {
       scheduleSheetSync();
-      await logActivity(
+      await logActivityForRequest(
+        request,
         `Bulk tag ${action}: ${single || many.join(", ")} on ${changed} lead${changed === 1 ? "" : "s"}`,
         { level: "info", stage: "tags" }
       );

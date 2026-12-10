@@ -1,6 +1,7 @@
 import { describeError } from "@/lib/errors";
 import { listDeletedLeads, restoreDeletedLead } from "@/lib/deleted-leads";
 import { scheduleSheetSync } from "@/lib/sheet-sync";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,10 @@ export async function POST(request: Request) {
         errors.push({ archiveId, message: describeError(e) });
       }
     }
-    if (restored.length) scheduleSheetSync();
+    if (restored.length) {
+      scheduleSheetSync();
+      await logActivityForRequest(request, `Restored ${restored.length} deleted lead${restored.length === 1 ? "" : "s"}`, { stage: "leads" });
+    }
     const archived = await listDeletedLeads(500);
     const items = archived.map(({ snapshot, ...item }) => ({ ...item, hasSnapshot: Boolean(snapshot) }));
     return Response.json({ ok: errors.length === 0, restored, errors, items, total: items.length });

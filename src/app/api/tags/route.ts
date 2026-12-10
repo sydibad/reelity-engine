@@ -3,7 +3,7 @@ import { getSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { isNotNull, sql } from "drizzle-orm";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { getTagColors, setTagColor } from "@/lib/tag-colors-server";
 
 export const dynamic = "force-dynamic";
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       if (!current.some((t) => t.toLowerCase() === tag.toLowerCase())) {
         current.push(tag);
         await setSetting(SETTING_KEYS.customTags, JSON.stringify(current));
-        await logActivity(`Custom tag created: "${tag}"`, { level: "info", stage: "tags" });
+        await logActivityForRequest(request, `Custom tag created: "${tag}"`, { level: "info", stage: "tags" });
       }
       return Response.json({
         ok: true,
@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       const tag = String(body?.tag ?? "").trim();
       const next = current.filter((t) => t.toLowerCase() !== tag.toLowerCase());
       await setSetting(SETTING_KEYS.customTags, JSON.stringify(next));
+      await logActivityForRequest(request, `Custom tag removed: "${tag}"`, { level: "info", stage: "tags" });
       return Response.json({
         ok: true,
         custom: next,
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
       const next = current.map((t) => (t.toLowerCase() === from.toLowerCase() ? to : t));
       if (!next.some((t) => t.toLowerCase() === to.toLowerCase())) next.push(to);
       await setSetting(SETTING_KEYS.customTags, JSON.stringify([...new Set(next)]));
+      await logActivityForRequest(request, `Custom tag renamed from "${from}" to "${to}"`, { level: "info", stage: "tags" });
       // Rewrite the tag on every lead that carries it.
       await db.execute(sql`
         UPDATE leads
@@ -144,6 +146,7 @@ export async function POST(request: Request) {
       const raw = body?.color;
       const color = raw === null || raw === "" ? null : String(raw);
       const colors = await setTagColor(tag, color);
+      await logActivityForRequest(request, `Updated tag color for "${tag}"`, { level: "info", stage: "tags" });
       return Response.json({ ok: true, colors, custom: current, used: await usedTags() });
     }
 

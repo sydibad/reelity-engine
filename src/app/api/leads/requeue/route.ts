@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { and, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { describeError } from "@/lib/errors";
 import { scheduleSheetSync } from "@/lib/sheet-sync";
 
@@ -42,7 +42,8 @@ export async function POST(request: Request) {
             .where(inArray(leads.id, [lead.id]))
         ));
         scheduleSheetSync();
-        await logActivity(
+        await logActivityForRequest(
+          request,
           `${eligible.length} lead${eligible.length === 1 ? "" : "s"} manually moved to Ready for send`,
           { level: "info", stage: "leads" }
         );
@@ -86,7 +87,8 @@ export async function POST(request: Request) {
       .where(where);
     scheduleSheetSync();
 
-    await logActivity(
+    await logActivityForRequest(
+      request,
       `${targets.length} lead${targets.length === 1 ? "" : "s"} requeued for YouTube enrichment ` +
         `(median views, cadence, trend, Shorts split)`,
       { level: "info", stage: "research" }

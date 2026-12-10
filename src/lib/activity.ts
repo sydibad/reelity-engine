@@ -1,10 +1,17 @@
 import { db } from "@/db";
-import { activityLog } from "@/db/schema";
+import { activityLog, userAuditLog } from "@/db/schema";
 import { desc, lt } from "drizzle-orm";
 
 export type ActivityLevel = "info" | "success" | "warn" | "error";
 
-export type ActivityOptions = { leadId?: number; actorId?: string; level?: ActivityLevel; stage?: string };
+export type ActivityOptions = {
+  leadId?: number;
+  actorId?: string;
+  targetUserId?: string;
+  details?: Record<string, unknown>;
+  level?: ActivityLevel;
+  stage?: string;
+};
 
 export async function logActivity(
   message: string,
@@ -20,6 +27,18 @@ export async function logActivity(
     });
   } catch (e) {
     console.error("activity log failed", e);
+  }
+  if (opts.actorId || opts.targetUserId) {
+    try {
+      await db.insert(userAuditLog).values({
+        actorId: opts.actorId ?? null,
+        subjectUserId: opts.targetUserId ?? null,
+        action: message,
+        details: { ...(opts.details ?? {}), level: opts.level ?? "info", stage: opts.stage ?? null },
+      });
+    } catch (e) {
+      console.error("user audit log failed", e);
+    }
   }
 }
 

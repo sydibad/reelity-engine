@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type AuthUser = {
@@ -130,7 +131,7 @@ export default function UsersPage() {
           {users.map((user) => (
             <article key={user.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-white">{user.name}</div>
+                <Link href={`/users/${encodeURIComponent(user.id)}`} className="truncate text-sm font-medium text-white transition-colors hover:text-lime-200">{user.name}</Link>
                 <div className="truncate text-xs text-zinc-500">{user.email}</div>
                 <div className="mt-1 text-[10px] uppercase tracking-wider text-zinc-600">
                   {user.banned ? "Disabled" : user.emailVerified ? "Verified" : "Awaiting email verification"} · joined {new Date(user.createdAt).toLocaleDateString()}

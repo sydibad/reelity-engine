@@ -58,11 +58,11 @@ export async function POST(request: Request) {
       return Response.json({ error: "Enter a valid email address" }, { status: 400 });
     }
     if (body?.action === "resend") {
-      const [existing] = await db.select({ email: authUser.email, emailVerified: authUser.emailVerified }).from(authUser).where(eq(authUser.email, email)).limit(1);
+      const [existing] = await db.select({ id: authUser.id, email: authUser.email, emailVerified: authUser.emailVerified }).from(authUser).where(eq(authUser.email, email)).limit(1);
       if (!existing) return Response.json({ error: "User not found" }, { status: 404 });
       if (existing.emailVerified) return Response.json({ error: "This account is already verified; use password reset instead" }, { status: 409 });
       await sendInvitationEmails(request, email);
-      await logActivity(`Resent invitation to ${email}`, { actorId: session.user.id, level: "info", stage: "users" });
+      await logActivity(`Resent invitation to ${email}`, { actorId: session.user.id, targetUserId: existing.id, level: "info", stage: "users" });
       return Response.json({ ok: true });
     }
     if (!name || name.length > 100) {
@@ -79,11 +79,20 @@ export async function POST(request: Request) {
       },
     });
 
-    // The account is intentionally not considered active until the invitee has
-    // proved mailbox access via verification and chosen their own password.
-    await sendInvitationEmails(request, email);
-    await logActivity(`Invited ${email}`, {
+    // Persist an audit event immediately: email delivery can fail after the
+    // account transaction has already committed.
+    await logActivity(`Created an invited account for ${email}`, {
       actorId: session.user.id,
+      targetUserId: created.user.id,
+      level: "info",
+      stage: "users",
+    });
+    // The account remains inactive until the invitee verifies their email and
+    // chooses their own password.
+    await sendInvitationEmails(request, email);
+    await logActivity(`Invitation emails sent to ${email}`, {
+      actorId: session.user.id,
+      targetUserId: created.user.id,
       level: "success",
       stage: "users",
     });
@@ -125,6 +134,7 @@ export async function PATCH(request: Request) {
       if ("error" in updated) return Response.json({ error: updated.error }, { status: updated.status });
       await logActivity(`Changed ${updated.user.email} role to ${role}`, {
         actorId: session.user.id,
+        targetUserId: updated.user.id,
         level: "warn",
         stage: "users",
       });
@@ -146,11 +156,11 @@ export async function PATCH(request: Request) {
           return { response };
         });
         if ("error" in result) return Response.json({ error: result.error }, { status: result.status });
-        await logActivity(`Disabled account ${userId}`, { actorId: session.user.id, level: "warn", stage: "users" });
+        await logActivity(`Disabled account ${userId}`, { actorId: session.user.id, targetUserId: userId, level: "warn", stage: "users" });
         return Response.json({ ok: true, result: result.response });
       }
       const result = await auth.api.unbanUser({ headers: request.headers, body: { userId } });
-      await logActivity(`Re-enabled account ${userId}`, { actorId: session.user.id, level: "warn", stage: "users" });
+      await logActivity(`Re-enabled account ${userId}`, { actorId: session.user.id, targetUserId: userId, level: "warn", stage: "users" });
       return Response.json({ ok: true, result });
     }
     return Response.json({ error: "Choose a role or account status to update" }, { status: 400 });
@@ -182,6 +192,7 @@ export async function DELETE(request: Request) {
     if ("error" in removed) return Response.json({ error: removed.error }, { status: removed.status });
     await logActivity(`Deleted account ${removed.target.email}`, {
       actorId: session.user.id,
+      targetUserId: removed.target.id,
       level: "warn",
       stage: "users",
     });

@@ -6,7 +6,7 @@ import {
   unsuppress,
   type SuppressionReason,
 } from "@/lib/suppression";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
     if (typeof body?.remove === "string" && body.remove.trim()) {
       await unsuppress(body.remove);
-      await logActivity(`Removed ${body.remove} from the suppression list`, {
+      await logActivityForRequest(request, `Removed ${body.remove} from the suppression list`, {
         level: "info",
         stage: "suppression",
       });
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
     const reason: SuppressionReason = REASONS.includes(body?.reason) ? body.reason : "manual";
     await suppress(email, reason, { note: typeof body?.note === "string" ? body.note : undefined });
-    await logActivity(`Suppressed ${email} (${reason})`, { level: "warn", stage: "suppression" });
+    await logActivityForRequest(request, `Suppressed ${email} (${reason})`, { level: "warn", stage: "suppression" });
     return Response.json({ ok: true, ...(await listAndCounts()) });
   } catch (e) {
     return Response.json({ error: describeError(e) }, { status: 500 });
