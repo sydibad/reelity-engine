@@ -3,15 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MousePointer2,
-  Mail,
   MessageSquare,
   AlertCircle,
-  Target,
-  TrendingUp,
   Users,
-  Send,
   Eye,
-  Zap,
   Link2,
   CalendarRange,
   Info,
@@ -175,10 +170,10 @@ function FunnelBar({
         <div
           className="absolute bottom-0 left-0 right-0 transition-all duration-700"
           style={{
-            height: `${Math.max(8, pct)}%`,
-            background: color,
+            height: `${pct === 0 ? 0 : Math.max(8, pct)}%`,
+            background: `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 62%, #17191b))`,
             borderRadius: "8px 8px 3px 3px",
-            boxShadow: `0 0 18px -6px ${color}`,
+            boxShadow: "none",
           }}
         />
       </div>
@@ -186,6 +181,81 @@ function FunnelBar({
         {pct.toFixed(1)}%
       </div>
     </div>
+  );
+}
+
+function TrendPanel({ trend }: { trend: DayRow[] }) {
+  const totals = trend.reduce(
+    (sum, day) => ({ sent: sum.sent + day.sent, replied: sum.replied + day.replied, possibleOpens: sum.possibleOpens + day.possibleOpens }),
+    { sent: 0, replied: 0, possibleOpens: 0 }
+  );
+  const W = 900, H = 280, left = 48, right = 18, top = 18, bottom = 34;
+  const plotW = W - left - right, plotH = H - top - bottom;
+  const ceiling = Math.max(1, ...trend.map((day) => day.sent));
+  const x = (i: number) => left + (trend.length < 2 ? plotW / 2 : (i / (trend.length - 1)) * plotW);
+  const y = (value: number) => top + plotH - (value / ceiling) * plotH;
+  const points = (key: "sent" | "opened" | "replied") => trend.map((day, i) => ({ x: x(i), y: y(day[key]) }));
+  const linePath = (values: { x: number; y: number }[]) => values.reduce(
+    (path, point, i) => i === 0
+      ? `M ${point.x} ${point.y}`
+      : `${path} C ${values[i - 1].x + (point.x - values[i - 1].x) / 3} ${values[i - 1].y}, ${point.x - (point.x - values[i - 1].x) / 3} ${point.y}, ${point.x} ${point.y}`,
+    ""
+  );
+  const sent = points("sent"), opens = points("opened"), replies = points("replied");
+  const sentPath = linePath(sent), openPath = linePath(opens), replyPath = linePath(replies);
+  const sentArea = trend.length ? `${sentPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z` : "";
+  const ticks = [...new Set([0, 1, 2, 3].map((i) => Math.round((ceiling * i) / 3)))];
+  const dateTicks = [...new Set([0, Math.floor((trend.length - 1) / 2), trend.length - 1])];
+
+  return (
+    <section className="analytics-trend-panel glass mt-5 overflow-hidden rounded-2xl border border-white/[0.09]">
+      <div className="relative z-10 flex flex-wrap items-end justify-between gap-5 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+        <div>
+          <div className="text-xs font-medium text-zinc-300">Outreach over time</div>
+          <p className="mt-1 text-xs text-zinc-500">Daily sending activity and genuine responses</p>
+        </div>
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          {[
+            { label: "Sent", value: totals.sent, tone: "text-zinc-100" },
+            { label: "Genuine replies", value: totals.replied, tone: "text-emerald-200" },
+            { label: "Possible opens", value: totals.possibleOpens, tone: "text-zinc-400" },
+          ].map((item) => (
+            <div key={item.label} className="min-w-20">
+              <div className="text-[10px] text-zinc-500">{item.label}</div>
+              <div className={`tnum mt-1 text-lg font-medium tracking-tight ${item.tone}`}>{item.value}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="relative z-10 px-4 pb-4 pt-3 sm:px-7 sm:pb-5">
+        {trend.length === 0 ? (
+          <div className="grid h-56 place-items-center text-sm text-zinc-500">No sending data in this range.</div>
+        ) : (
+          <>
+            <div className="mb-1 flex items-center gap-5 text-xs text-zinc-400">
+              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-200" /> Sent</span>
+              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-slate-400" /> Unique opens</span>
+              <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
+              <span className="ml-auto text-[11px] text-zinc-600">Daily volume</span>
+            </div>
+            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily email sends and genuine replies" className="h-[230px] w-full sm:h-[280px]">
+              <defs>
+                <linearGradient id="outreach-sent-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d1d5db" stopOpacity=".16"/><stop offset="100%" stopColor="#d1d5db" stopOpacity="0"/></linearGradient>
+                <linearGradient id="outreach-reply-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#6ee7b7" stopOpacity=".11"/><stop offset="100%" stopColor="#6ee7b7" stopOpacity="0"/></linearGradient>
+              </defs>
+              {ticks.map((tick, i) => <g key={i}><line x1={left} x2={W-right} y1={y(tick)} y2={y(tick)} stroke="#ffffff" strokeOpacity=".08" strokeDasharray="3 7"/><text x={left-10} y={y(tick)+4} textAnchor="end" fill="#858990" fontSize="11">{tick}</text></g>)}
+              <path d={sentArea} fill="url(#outreach-sent-fill)" />
+              {replies.length > 1 && <path d={`${replyPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z`} fill="url(#outreach-reply-fill)" />}
+              <path d={sentPath} fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              <path d={openPath} fill="none" stroke="#8792a1" strokeOpacity=".9" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              <path d={replyPath} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              {trend.map((day, i) => <circle key={day.day} cx={x(i)} cy={y(day.replied)} r="3.5" fill="#17191b" stroke="#6ee7b7" strokeWidth="1.5"><title>{day.day}: {day.sent} sent, {day.replied} replies</title></circle>)}
+              {dateTicks.map((i) => <text key={i} x={x(i)} y={H-7} textAnchor={i === 0 ? "start" : i === trend.length-1 ? "end" : "middle"} fill="#858990" fontSize="11">{trend[i]?.day.slice(5)}</text>)}
+            </svg>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -380,11 +450,28 @@ export default function AnalyticsPage() {
             </span>
           </div>
 
+          {/* Main time-series chart leads the KPI story */}
+          <TrendPanel trend={trend} />
+
           {/* Primary outcome and supporting rates */}
           <section className="mt-5 grid gap-3 xl:grid-cols-[1.15fr_1fr]">
-            <div className="relative overflow-hidden rounded-xl border border-white/[0.12] bg-[linear-gradient(135deg,#202226_0%,#17181a_58%,#141516_100%)] p-6">
-              <div className="absolute right-0 top-0 h-36 w-36 rounded-full bg-white/[0.025] blur-3xl" />
-              <div className="relative flex h-full flex-col justify-between gap-7 sm:flex-row sm:items-end">
+            <div className="relative min-h-[220px] overflow-hidden rounded-2xl border border-white/[0.11] bg-[linear-gradient(135deg,#202226_0%,#1a1b1e_45%,#141516_100%)] p-6 sm:p-7">
+              <div className="pointer-events-none absolute -right-6 -top-10 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(205,211,219,0.10),rgba(205,211,219,0)_68%)]" />
+              <svg aria-hidden="true" viewBox="0 0 300 190" className="pointer-events-none absolute -bottom-4 right-0 h-[88%] w-[44%] min-w-[190px] opacity-45 sm:right-3 sm:w-[42%]">
+                <defs><linearGradient id="mail-glass" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#e5e7eb" stopOpacity=".16"/><stop offset="1" stopColor="#9ca3af" stopOpacity=".015"/></linearGradient></defs>
+                <g transform="rotate(-9 170 100)">
+                  <rect x="93" y="28" width="167" height="119" rx="13" fill="url(#mail-glass)" stroke="#d1d5db" strokeOpacity=".34" />
+                  <path d="M96 42 176.5 101 257 42" fill="none" stroke="#e5e7eb" strokeOpacity=".42" strokeWidth="1.5" />
+                  <path d="m96 143 54-45m107 45-54-45" fill="none" stroke="#e5e7eb" strokeOpacity=".2" strokeWidth="1.2" />
+                  <rect x="111" y="53" width="52" height="5" rx="2.5" fill="#e5e7eb" fillOpacity=".28" />
+                  <rect x="111" y="65" width="31" height="4" rx="2" fill="#e5e7eb" fillOpacity=".16" />
+                </g>
+                <g transform="translate(22 93) rotate(8 55 37)" opacity=".58">
+                  <rect x="18" y="7" width="105" height="73" rx="9" fill="#cbd5e1" fillOpacity=".04" stroke="#e5e7eb" strokeOpacity=".28" />
+                  <path d="m20 13 50 38 51-38" fill="none" stroke="#e5e7eb" strokeOpacity=".3" />
+                </g>
+              </svg>
+              <div className="relative z-10 flex h-full flex-col justify-start gap-7 sm:flex-row sm:items-start">
                 <div>
                   <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-400">
                     <MessageSquare className="h-3.5 w-3.5 text-emerald-300" /> Genuine replies
@@ -395,7 +482,7 @@ export default function AnalyticsPage() {
                   </div>
                   <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-400">Real responses from your outreach, excluding auto-replies and out-of-office messages.</p>
                 </div>
-                <div className="border-t border-white/[0.09] pt-4 sm:min-w-36 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                <div className="border-t border-white/[0.09] pt-4 sm:ml-auto sm:mt-10 sm:min-w-36 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                   <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Emails sent</div>
                   <div className="tnum mt-2 font-display text-3xl font-semibold text-zinc-100">{f.sent}</div>
                   <div className="mt-1 text-xs text-zinc-500">in selected period</div>
@@ -696,72 +783,7 @@ export default function AnalyticsPage() {
               </div>
             </Panel>
 
-            {/* Daily Trend */}
-            <Panel className="xl:col-span-2">
-              <PanelHeader
-                title="Outreach over time"
-                right={<TrendingUp className="h-3.5 w-3.5 text-zinc-600" />}
-              />
-              <div className="p-4">
-                {trend.length === 0 && (
-                  <div className="py-6 text-center font-mono text-[10px] text-zinc-600">
-                    No sending data in this range.
-                  </div>
-                )}
-                {trend.length > 0 && (() => {
-                  const W = 840, H = 250, left = 42, right = 14, top = 18, bottom = 30;
-                  const plotW = W - left - right, plotH = H - top - bottom;
-                  const ceiling = Math.max(1, ...trend.map((d) => d.sent));
-                  const x = (i: number) => left + (trend.length < 2 ? plotW / 2 : (i / (trend.length - 1)) * plotW);
-                  const y = (v: number) => top + plotH - (v / ceiling) * plotH;
-                  const sentPoints = trend.map((d, i) => `${x(i)},${y(d.sent)}`).join(" ");
-                  const replyPoints = trend.map((d, i) => `${x(i)},${y(d.replied)}`).join(" ");
-                  const area = `${left},${top + plotH} ${sentPoints} ${x(trend.length - 1)},${top + plotH}`;
-                  const ticks = [0, 1, 2, 3].map((i) => Math.round((ceiling * i) / 3));
-                  return <div className="mt-2 overflow-hidden">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-4 font-mono text-[10px] text-zinc-400">
-                        <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-300" /> Sent</span>
-                        <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
-                      </div>
-                      <span className="font-mono text-[9px] text-zinc-600">Daily volume</span>
-                    </div>
-                    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily email sends and genuine replies" className="h-[220px] w-full overflow-visible sm:h-[260px]">
-                      <defs><linearGradient id="sent-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d1d5db" stopOpacity=".13"/><stop offset="100%" stopColor="#d1d5db" stopOpacity="0"/></linearGradient></defs>
-                      {ticks.map((tick, i) => <g key={i}><line x1={left} x2={W-right} y1={y(tick)} y2={y(tick)} stroke="#ffffff" strokeOpacity=".08" strokeDasharray="3 6"/><text x={left-9} y={y(tick)+4} textAnchor="end" fill="#73777f" fontSize="10" fontFamily="monospace">{tick}</text></g>)}
-                      <polygon points={area} fill="url(#sent-fill)" />
-                      <polyline points={sentPoints} fill="none" stroke="#c9cdd2" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                      <polyline points={replyPoints} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                      {trend.map((d, i) => <circle key={d.day} cx={x(i)} cy={y(d.replied)} r="3" fill="#111214" stroke="#6ee7b7" strokeWidth="1.5"><title>{d.day}: {d.sent} sent, {d.replied} replied</title></circle>)}
-                      {[0, Math.floor((trend.length - 1) / 2), trend.length - 1].filter((n, i, arr) => arr.indexOf(n) === i).map((i) => <text key={i} x={x(i)} y={H-6} textAnchor={i === 0 ? "start" : i === trend.length-1 ? "end" : "middle"} fill="#73777f" fontSize="10" fontFamily="monospace">{trend[i].day.slice(5)}</text>)}
-                    </svg>
-                  </div>;
-                })()}
-                {trend.length === 0 && <div className="grid h-56 place-items-center rounded-lg border border-dashed border-white/[0.08] text-center font-mono text-[10px] text-zinc-600">No sending data in this range.</div>}
-                {trend.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-zinc-600">Sent</span>
-                      <span className="tnum text-zinc-200">
-                        {trend.reduce((a, d) => a + d.sent, 0)}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-zinc-600">Replied</span>
-                      <span className="tnum text-signal">
-                        {trend.reduce((a, d) => a + d.replied, 0)}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-zinc-600">Possible opens</span>
-                      <span className="tnum text-warn">
-                        {trend.reduce((a, d) => a + d.possibleOpens, 0)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </Panel>
+
           </div>
 
           {/* Bounce warning — real bounce rate (bounced ÷ sent), 3% threshold */}

@@ -343,11 +343,11 @@ body [class*="text-[11px]"] {
 .command-center-page .dashboard-stat {
   border: 1px solid rgba(237, 237, 237, 0.08);
   border-radius: 12px;
-  background: #19191b;
+  background: linear-gradient(145deg, #202124 0%, #191a1c 58%, #151618 100%);
 }
 
 .command-center-page .dashboard-stat:first-child {
-  background: #1c1c1e;
+  background: linear-gradient(145deg, #25272b 0%, #1c1d20 56%, #161719 100%);
 }
 
 .command-center-page .dashboard-stat-label {
@@ -379,7 +379,7 @@ body [class*="text-[11px]"] {
   min-height: 142px;
   flex-direction: column;
   padding: 20px 22px;
-  background: #19191b;
+  background: linear-gradient(145deg, #202124 0%, #191a1c 62%, #161719 100%);
 }
 
 .command-center-page .dashboard-outcome-value {
@@ -427,4 +427,31 @@ body [class*="text-[11px]"] {
     grid-template-columns: 56px 8px 56px minmax(0, 1fr);
     gap: 6px;
   }
+}
+
+
+/* Analytics chart: a low-contrast graphite wash, with the plotted data as the focal point. */
+.app-main .analytics-trend-panel.glass {
+  position: relative;
+  isolation: isolate;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: linear-gradient(145deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.018) 46%, rgba(198,203,209,0.025) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.035) !important;
+}
+
+.app-main .analytics-trend-panel::after {
+  position: absolute;
+  z-index: 0;
+  top: -95px;
+  right: -60px;
+  width: 390px;
+  height: 230px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(211,216,223,0.055), transparent 70%);
+  content: "";
+  pointer-events: none;
+}
+
+.command-center-page .dashboard-outcomes {
+  background: linear-gradient(110deg, rgba(203,208,215,0.12), rgba(203,208,215,0.045));
 }
