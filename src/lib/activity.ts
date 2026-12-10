@@ -4,19 +4,38 @@ import { desc, lt } from "drizzle-orm";
 
 export type ActivityLevel = "info" | "success" | "warn" | "error";
 
+export type ActivityOptions = { leadId?: number; actorId?: string; level?: ActivityLevel; stage?: string };
+
 export async function logActivity(
   message: string,
-  opts: { leadId?: number; level?: ActivityLevel; stage?: string } = {}
+  opts: ActivityOptions = {}
 ) {
   try {
     await db.insert(activityLog).values({
       message,
+      actorId: opts.actorId ?? null,
       leadId: opts.leadId ?? null,
       level: opts.level ?? "info",
       stage: opts.stage ?? null,
     });
   } catch (e) {
     console.error("activity log failed", e);
+  }
+}
+
+/** Attribute an interactive operation to the validated Better Auth session. */
+export async function logActivityForRequest(
+  request: Request,
+  message: string,
+  opts: Omit<ActivityOptions, "actorId"> = {}
+) {
+  try {
+    const { auth } = await import("@/lib/auth");
+    const session = await auth.api.getSession({ headers: request.headers });
+    await logActivity(message, { ...opts, actorId: session?.user.id });
+  } catch (error) {
+    console.error("Unable to resolve activity actor", error);
+    await logActivity(message, opts);
   }
 }
 

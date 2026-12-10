@@ -8,7 +8,7 @@ import {
   type VariantMap,
 } from "@/lib/variants";
 import { getSetting, setSetting, SETTING_KEYS, AB_SAMPLE_MIN_SENDS } from "@/lib/settings";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,8 @@ export async function POST(request: Request) {
     if (action === "save") {
       if (body?.variants && typeof body.variants === "object") {
         const saved = await saveVariants(body.variants as VariantMap);
-        await logActivity(
+        await logActivityForRequest(
+          request,
           `A/B variants saved: ${Object.values(saved)
             .map((v) => v.id)
             .join(" / ")}`,
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       }
       if (typeof body?.enabled === "boolean") {
         await setSetting(SETTING_KEYS.abTestEnabled, body.enabled ? "true" : "false");
-        await logActivity(body.enabled ? "A/B testing enabled" : "A/B testing disabled", {
+        await logActivityForRequest(request, body.enabled ? "A/B testing enabled" : "A/B testing disabled", {
           level: "info",
           stage: "ab-test",
         });
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
 
     if (action === "backfill") {
       const assigned = await backfillVariants(500);
+      await logActivityForRequest(request, `Backfilled ${assigned} A/B variant assignment${assigned === 1 ? "" : "s"}`, { stage: "ab-test" });
       return Response.json({ ok: true, assigned, ...(await GETPayload()) });
     }
 

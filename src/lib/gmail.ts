@@ -50,7 +50,7 @@ export async function getGmailTokens(): Promise<GmailTokens | null> {
   }
 }
 
-export async function buildAuthUrl(origin: string): Promise<string | null> {
+export async function buildAuthUrl(origin: string, state: string): Promise<string | null> {
   const clientId = await getSetting(SETTING_KEYS.gmailClientId);
   if (!clientId) return null;
   const redirectUri = `${origin}/api/gmail/callback`;
@@ -61,6 +61,7 @@ export async function buildAuthUrl(origin: string): Promise<string | null> {
     scope: GMAIL_SCOPES,
     access_type: "offline",
     prompt: "consent",
+    state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }

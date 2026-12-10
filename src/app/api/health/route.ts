@@ -9,6 +9,8 @@ export async function GET() {
     await db.execute(sql`select 1`);
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ ok: false, reason: describeError(e) }, { status: 500 });
+    // Public uptime check: do not leak database or deployment details.
+    console.error("Health check database query failed", describeError(e));
+    return Response.json({ ok: false }, { status: 500 });
   }
 }

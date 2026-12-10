@@ -1,32 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   AlarmClock,
   CheckCircle2,
   CircleAlert,
-  Copy,
   Loader2,
   PlayCircle,
-  RefreshCcw,
   Save,
-  Sheet as SheetIcon,
 } from "lucide-react";
 import { Btn, cx, Panel, PanelHeader, Toggle } from "@/components/ui";
 import { ActivityFeed } from "@/components/activity-feed";
-
-interface SheetConfig {
-  configured: boolean;
-  enabled: boolean;
-  serviceAccountEmail: string | null;
-  sheetId: string;
-  lastAt: string | null;
-  lastResult: string | null;
-  lastError: string | null;
-  /** Tabs the Postgres → Sheets mirror maintains. */
-  tabs: { leads: string; activity: string; suppressions: string };
-}
 
 interface RunSummary {
   startedAt: string;
@@ -81,11 +65,7 @@ function Result({ result }: { result: { ok: boolean; text: string } | null }) {
 }
 
 export default function SourcePage() {
-  const [cfg, setCfg] = useState<SheetConfig | null>(null);
   const [sched, setSched] = useState<ScheduleState | null>(null);
-  const [sa, setSa] = useState("");
-  const [sheetId, setSheetId] = useState("");
-  const [syncEnabled, setSyncEnabled] = useState(false);
   const [time, setTime] = useState("07:00");
   const [autoSend, setAutoSend] = useState<AutoSendState>({
     enabled: false,
@@ -95,30 +75,11 @@ export default function SourcePage() {
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [lastSync, setLastSync] = useState<{ at: string | null; result: string | null; error: string | null }>({
-    at: null,
-    result: null,
-    error: null,
-  });
-  const [copied, setCopied] = useState(false);
-  const [missingMetrics, setMissingMetrics] = useState(0);
+
 
   const load = useCallback(async () => {
-    const [c, s] = await Promise.all([
-      fetch("/api/sheets").then((r) => r.json()),
-      fetch("/api/automation").then((r) => r.json()),
-    ]);
-    setCfg(c);
-    setSheetId((v) => v || c.sheetId || "");
-    setSyncEnabled(Boolean(c.enabled));
-    setLastSync({ at: c.lastAt ?? null, result: c.lastResult ?? null, error: c.lastError ?? null });
+    const s = await fetch("/api/automation").then((r) => r.json());
     setSched(s);
-    try {
-      const m = await fetch("/api/leads/requeue").then((r) => r.json());
-      setMissingMetrics(m.missingMetrics ?? 0);
-    } catch {
-      /* ignore */
-    }
     setTime((v) => (v === "07:00" && s.time ? s.time : v));
     if (s.autoSend) setAutoSend(s.autoSend);
   }, []);
@@ -141,82 +102,11 @@ export default function SourcePage() {
     return res.json();
   };
 
-  const saveSheet = async () => {
-    setBusy("save");
-    setMsg(null);
-    try {
-      const d = await post("/api/sheets", {
-        action: "save",
-        serviceAccount: sa,
-        sheetId,
-        enabled: syncEnabled,
-      });
-      if (d.error) setMsg({ ok: false, text: d.error });
-      else {
-        setMsg({
-          ok: true,
-          text: d.serviceAccountEmail
-            ? `Saved. Service account: ${d.serviceAccountEmail}\nShare the spreadsheet with that address as Editor (Viewer is not enough to write).`
-            : "Saved.",
-        });
-        setSa("");
-        await load();
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const syncNow = async () => {
-    setBusy("sync");
-    setMsg(null);
-    try {
-      const d = await post("/api/sheets", { action: "sync" });
-      if (!d.ok) {
-        setMsg({ ok: false, text: d.error ?? "Sync failed" });
-      } else if (d.skipped) {
-        setMsg({ ok: false, text: d.error ?? "Sync skipped — turn it on and save first." });
-      } else {
-        const created: string[] = d.tabsCreated ?? [];
-        setMsg({
-          ok: true,
-          text:
-            `Synced to the sheet in ${d.durationMs}ms — ${d.leads} leads, ` +
-            `${d.suppressions} suppressions, ${d.activity} activity rows.` +
-            (created.length ? ` Created tab(s): ${created.join(", ")}.` : ""),
-        });
-      }
-      await load();
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const saveSchedule = async (enabled: boolean) => {
     setBusy("sched");
     try {
       const d = await post("/api/automation", { action: "save", enabled, time });
       setSched(d);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const backfill = async () => {
-    setBusy("backfill");
-    setMsg(null);
-    try {
-      const d = await post("/api/leads/requeue", { scope: "missing_metrics" });
-      if (!d.ok) setMsg({ ok: false, text: d.error ?? "Requeue failed" });
-      else {
-        setMsg({
-          ok: true,
-          text:
-            `${d.requeued} lead(s) requeued for YouTube enrichment. ` +
-            `Press "Run now" (or wait for the daily run) to fetch median views, cadence, trend, and the Shorts split.`,
-        });
-        await load();
-      }
     } finally {
       setBusy(null);
     }
@@ -245,7 +135,7 @@ export default function SourcePage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <h1 className="mt-0 font-display text-4xl font-bold tracking-tight text-white">
-            Sheet &amp; Automation
+            Scheduler &amp; Automation
           </h1>
         </div>
         <div className="flex items-center gap-3">
@@ -270,162 +160,7 @@ export default function SourcePage() {
 
       <Result result={msg} />
 
-      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
-        {/* Sheet connection */}
-        <Panel>
-          <PanelHeader
-            title="01 · Google Sheet"
-            right={
-              cfg?.configured ? (
-                <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.15em] text-signal">
-                  <span className="h-1 w-1 rounded-full bg-signal" /> Connected
-                </span>
-              ) : (
-                <span className="font-mono text-[9px] uppercase tracking-[0.15em] text-zinc-600">
-                  Not set
-                </span>
-              )
-            }
-          />
-          <div className="p-4">
-            <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
-              <SheetIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-              <span>
-                Google Cloud → enable <span className="text-zinc-300">Google Sheets API</span> → IAM
-                &amp; Admin → Service Accounts → create one → Keys → Add key → JSON. Paste the whole
-                file below, then <span className="text-zinc-300">share your sheet</span> with the
-                service account email as <span className="text-signal">Editor</span> — the app
-                writes to it now, and Viewer access fails with a 403.
-              </span>
-            </div>
-
-            {cfg?.serviceAccountEmail && cfg.serviceAccountEmail !== "invalid" && (
-              <div className="mt-3">
-                <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
-                  Share your sheet with this address
-                </div>
-                <div className="flex items-stretch">
-                  <div className="flex-1 select-all border border-white/[0.09] bg-void px-3 py-2 font-mono text-[11px] break-all text-accent">
-                    {cfg.serviceAccountEmail}
-                  </div>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(cfg.serviceAccountEmail ?? "");
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1800);
-                    }}
-                    className="flex cursor-pointer items-center gap-1.5 border border-l-0 border-white/[0.08] px-3 font-mono text-[10px] text-zinc-400 hover:text-white"
-                  >
-                    <Copy className="h-3 w-3" /> {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-3">
-              <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
-                Service account JSON {cfg?.configured && <span className="text-zinc-700">· saved, paste again to replace</span>}
-              </div>
-              <textarea
-                value={sa}
-                onChange={(e) => setSa(e.target.value)}
-                rows={5}
-                placeholder='{ "type": "service_account", "project_id": "...", "private_key": "-----BEGIN PRIVATE KEY-----\n..." }'
-                className="w-full resize-y border border-white/[0.09] bg-void px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-200 placeholder:text-zinc-700"
-              />
-            </div>
-
-            <div className="mt-3">
-              <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
-                Spreadsheet URL or ID
-              </div>
-              <input
-                value={sheetId}
-                onChange={(e) => setSheetId(e.target.value)}
-                placeholder="https://docs.google.com/spreadsheets/d/1AbC.../edit"
-                className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-700"
-              />
-            </div>
-
-            <div className="mt-4 glass-2 px-4 py-3">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[13px] font-medium text-zinc-200">
-                    Mirror leads into this spreadsheet
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-600">
-                    ON: Postgres is the source of truth, the sheet is a live view of it.
-                    The app rewrites three tabs —{" "}
-                    <span className="text-zinc-400">{cfg?.tabs?.leads ?? "Leads"}</span>,{" "}
-                    <span className="text-zinc-400">{cfg?.tabs?.activity ?? "Activity"}</span> and{" "}
-                    <span className="text-zinc-400">{cfg?.tabs?.suppressions ?? "Suppressions"}</span> — after
-                    every lead change, plus a 30-minute reconciliation. Edits made in the sheet are
-                    NOT read back; the next sync overwrites them.
-                  </div>
-                </div>
-                <Toggle checked={syncEnabled} onChange={setSyncEnabled} />
-              </div>
-              <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em]">
-                {syncEnabled ? (
-                  <span className="text-signal">Mode: app → sheet · sheet is read-only output</span>
-                ) : (
-                  <span className="text-warn">Mode: off · the sheet will not be updated</span>
-                )}
-              </div>
-            </div>
-
-            {missingMetrics > 0 && (
-              <div className="mt-3 border border-warn/40 bg-warn/5 px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[13px] font-medium text-warn">
-                      {missingMetrics} lead{missingMetrics === 1 ? "" : "s"} have no deep metrics
-                    </div>
-                    <div className="mt-1 font-mono text-[10px] leading-relaxed text-zinc-500">
-                      Imported before enrichment was on, so they lack median views, uploads/week,
-                      trend, and the Shorts split. Requeue them to backfill via the YouTube API.
-                    </div>
-                  </div>
-                  <Btn variant="accent" loading={busy === "backfill"} onClick={backfill}>
-                    <RefreshCcw className="h-3.5 w-3.5" /> Backfill
-                  </Btn>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Btn variant="accent" loading={busy === "save"} onClick={saveSheet}>
-                <Save className="h-3.5 w-3.5" /> Save
-              </Btn>
-              <Btn
-                variant="lime"
-                loading={busy === "sync"}
-                onClick={syncNow}
-                disabled={!cfg?.configured || !syncEnabled}
-              >
-                <RefreshCcw className="h-3.5 w-3.5" /> Sync now
-              </Btn>
-              {cfg?.lastAt && (
-                <span className="font-mono text-[10px] text-zinc-500">
-                  Last sync {new Date(cfg.lastAt).toLocaleString()}
-                  {cfg.lastResult ? ` · ${cfg.lastResult}` : ""}
-                </span>
-              )}
-            </div>
-
-            {lastSync.error && (
-              <div className="mt-3 border border-danger/40 bg-danger/5 px-4 py-3">
-                <div className="flex items-start gap-2">
-                  <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
-                  <div className="font-mono text-[10px] leading-relaxed text-danger/90">
-                    {lastSync.error}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </Panel>
-
+      <div className="mt-6 grid grid-cols-1 gap-6">
         {/* Schedule */}
         <Panel>
           <PanelHeader title="02 · Daily automation" right={<AlarmClock className="h-3.5 w-3.5 text-accent" />} />
@@ -433,7 +168,7 @@ export default function SourcePage() {
             <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 At the chosen time each day the engine runs unattended:{" "}
-                <span className="text-zinc-300">sync sheet → research every new lead → write every email</span>.
+                <span className="text-zinc-300">research new leads → write personalized email copy</span>.
                 It stops there. Nothing is drafted or sent without your approval.
               </span>
             </div>
@@ -457,12 +192,25 @@ export default function SourcePage() {
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   Time (24h)
                 </div>
-                <input
-                  type="time"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
-                />
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Schedule hour"
+                    value={time.split(":")[0] ?? "07"}
+                    onChange={(e) => setTime(`${e.target.value}:${time.split(":")[1] ?? "00"}`)}
+                    className="border border-white/[0.09] bg-void px-2 py-2 font-mono text-[13px] text-zinc-100"
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+                  </select>
+                  <span className="font-mono text-zinc-500">:</span>
+                  <select
+                    aria-label="Schedule minute"
+                    value={time.split(":")[1] ?? "00"}
+                    onChange={(e) => setTime(`${time.split(":")[0] ?? "07"}:${e.target.value}`)}
+                    className="border border-white/[0.09] bg-void px-2 py-2 font-mono text-[13px] text-zinc-100"
+                  >
+                    {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0")).map((minute) => <option key={minute} value={minute}>{minute}</option>)}
+                  </select>
+                </div>
               </div>
               <Btn loading={busy === "sched"} onClick={() => saveSchedule(Boolean(sched?.enabled))}>
                 <Save className="h-3.5 w-3.5" /> Set time
@@ -599,27 +347,25 @@ export default function SourcePage() {
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   Start hour (24h)
                 </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={23}
+                <select
                   value={autoSend.startHour}
-                  onChange={(e) => setAutoSend((s) => ({ ...s, startHour: Math.min(23, Math.max(0, parseInt(e.target.value) || 9)) }))}
+                  onChange={(e) => setAutoSend((s) => ({ ...s, startHour: Number(e.target.value) }))}
                   className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
-                />
+                >
+                  {Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>)}
+                </select>
               </div>
               <div>
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   End hour (24h)
                 </div>
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
+                <select
                   value={autoSend.endHour}
-                  onChange={(e) => setAutoSend((s) => ({ ...s, endHour: Math.min(24, Math.max(1, parseInt(e.target.value) || 17)) }))}
+                  onChange={(e) => setAutoSend((s) => ({ ...s, endHour: Number(e.target.value) }))}
                   className="w-full border border-white/[0.09] bg-void px-3 py-2 font-mono text-[13px] text-zinc-100"
-                />
+                >
+                  {Array.from({ length: 24 }, (_, index) => index + 1).map((hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>)}
+                </select>
               </div>
             </div>
             <div className="mt-3">
@@ -646,11 +392,7 @@ export default function SourcePage() {
               suppressed addresses are skipped and every email carries an opt-out footer.
             </div>
             <div className="mt-3 font-mono text-[10px] leading-relaxed text-zinc-600">
-              Multi-sender rotation, reply/bounce detection and follow-ups live on the{" "}
-              <Link href="/settings" className="text-accent hover:text-white">
-                Connections page
-              </Link>
-              .
+              Connection settings are managed by administrators.
             </div>
           </div>
         </Panel>
@@ -668,7 +410,7 @@ export default function SourcePage() {
         <ActivityFeed height="h-[300px]" />
       </Panel>
 
-      {busy === null && cfg === null && (
+      {sched === null && (
         <div className="mt-6 flex items-center gap-2 font-mono text-[11px] text-zinc-600">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
         </div>

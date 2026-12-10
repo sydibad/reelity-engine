@@ -12,7 +12,7 @@ import {
   deleteSetting,
   SETTING_KEYS,
 } from "@/lib/settings";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { getVariants } from "@/lib/variants";
 import { hasReplyScope } from "@/lib/gmail";
 import { getOfferAttachmentMetadata } from "@/lib/mail-attachments";
@@ -190,9 +190,15 @@ export async function POST(request: Request) {
     if (body?.disconnectGmail === true) {
       await deleteSetting(SETTING_KEYS.gmailTokens);
       saved.push("disconnectGmail");
-      await logActivity("Gmail disconnected", { level: "warn", stage: "settings" });
+      await logActivityForRequest(request, "Gmail disconnected", { level: "warn", stage: "settings" });
     }
 
+    if (saved.length > 0) {
+      await logActivityForRequest(request, `Updated ${saved.length} Connections setting${saved.length === 1 ? "" : "s"}`, {
+        level: "info",
+        stage: "settings",
+      });
+    }
     return Response.json({ ok: true, saved, trackingDomain: await currentTrackingDomain() });
   } catch (e) {
     return Response.json(

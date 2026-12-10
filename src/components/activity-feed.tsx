@@ -86,7 +86,7 @@ export function ActivityFeed({
             style={{ background: LEVEL_COLOR[item.level] ?? LEVEL_COLOR.info }}
           />
           <span className="min-w-0 shrink-0 text-[10px] text-zinc-500">
-            {item.stage ?? ""}
+            {item.actorName ? `${item.actorName} · ` : ""}{item.stage ?? ""}
           </span>
           <span
             className="break-words"
