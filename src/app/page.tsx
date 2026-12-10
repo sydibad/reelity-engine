@@ -196,40 +196,38 @@ export default function DashboardPage() {
 
       {/* Outcome health */}
       {stats?.outcomes && (
-        <section className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-12" aria-label="Email outcomes">
-          <div className="dashboard-outcome-primary border border-white/[0.08] bg-panel px-5 py-5 lg:col-span-4">
+        <section className="dashboard-outcomes mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" aria-label="Email outcomes">
+          <div className="dashboard-outcome-cell">
             <div className="dashboard-stat-label">Reply rate</div>
-            <div className="tnum mt-4 font-display text-5xl font-medium leading-none text-white">
+            <div className="dashboard-outcome-value tnum">
               {stats.outcomes.replyRate.toFixed(1)}%
             </div>
-            <div className="mt-3 text-[12px] text-zinc-500">
+            <div className="dashboard-outcome-detail">
               {stats.outcomes.replied} replies from {stats.outcomes.sent} sent emails
             </div>
           </div>
-          <div className="grid grid-cols-1 divide-y divide-white/[0.08] border border-white/[0.08] bg-panel px-4 md:grid-cols-3 md:divide-x md:divide-y-0 lg:col-span-8">
-            <div className="dashboard-outcome-row py-4 md:px-4 md:py-5">
-              <div className="dashboard-stat-label">Bounce rate</div>
-              <div className={cx("tnum mt-2 text-2xl font-medium", stats.outcomes.bounceAlert ? "text-danger" : "text-white")}>
-                {stats.outcomes.bounceRate.toFixed(1)}%
-              </div>
-              <div className="mt-1 text-[11px] text-zinc-500">
-                {stats.outcomes.bounced} of {stats.outcomes.sent} · alert at {stats.outcomes.bounceThreshold}%
-              </div>
+          <div className="dashboard-outcome-cell">
+            <div className="dashboard-stat-label">Bounce rate</div>
+            <div className={cx("dashboard-outcome-value tnum", stats.outcomes.bounceAlert ? "text-danger" : "text-white")}>
+              {stats.outcomes.bounceRate.toFixed(1)}%
             </div>
-            <div className="dashboard-outcome-row py-4 md:px-4 md:py-5">
-              <div className="dashboard-stat-label">Follow-ups due</div>
-              <div className="tnum mt-2 text-2xl font-medium text-white">{stats.followups?.due ?? 0}</div>
-              <div className="mt-1 text-[11px] text-zinc-500">
-                {stats.followups?.enabled
-                  ? `${stats.followups.eligible} eligible · ${stats.followups.delayDays} day delay`
-                  : "Follow-ups are off"}
-              </div>
+            <div className="dashboard-outcome-detail">
+              {stats.outcomes.bounced} of {stats.outcomes.sent} · alert at {stats.outcomes.bounceThreshold}%
             </div>
-            <div className="dashboard-outcome-row py-4 md:px-4 md:py-5">
-              <div className="dashboard-stat-label">Suppressed</div>
-              <div className="tnum mt-2 text-2xl font-medium text-white">{stats.outcomes.unsubscribed}</div>
-              <div className="mt-1 text-[11px] text-zinc-500">Unsubscribes · bounces auto-suppress</div>
+          </div>
+          <div className="dashboard-outcome-cell">
+            <div className="dashboard-stat-label">Follow-ups due</div>
+            <div className="dashboard-outcome-value tnum">{stats.followups?.due ?? 0}</div>
+            <div className="dashboard-outcome-detail">
+              {stats.followups?.enabled
+                ? `${stats.followups.eligible} eligible · ${stats.followups.delayDays} day delay`
+                : "Follow-ups are off"}
             </div>
+          </div>
+          <div className="dashboard-outcome-cell">
+            <div className="dashboard-stat-label">Suppressed</div>
+            <div className="dashboard-outcome-value tnum">{stats.outcomes.unsubscribed}</div>
+            <div className="dashboard-outcome-detail">Unsubscribes · bounces auto-suppress</div>
           </div>
         </section>
       )}
