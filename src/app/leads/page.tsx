@@ -673,7 +673,7 @@ export default function LeadsPage() {
               className={cx(
                 "flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em] transition-all",
                 tab === t.id
-                  ? "border-accent/35 bg-accent/12 text-white shadow-[0_6px_18px_-12px_rgba(var(--color-accent-rgb),0.9)]"
+                  ? "border-accent/35 bg-accent/12 text-white"
                   : "border-white/[0.07] bg-white/[0.03] text-zinc-500 hover:border-white/[0.14] hover:bg-white/[0.06] hover:text-zinc-300"
               )}
             >
@@ -1172,7 +1172,7 @@ export default function LeadsPage() {
 
       {/* toast */}
       {toast && (
-        <div className="animate-fade-up fixed bottom-6 right-6 z-50 flex max-w-[min(90vw,600px)] items-center gap-4 border border-white/[0.12] bg-panel2 px-4 py-3 font-mono text-[11px] text-zinc-200 shadow-2xl">
+        <div className="animate-fade-up fixed bottom-6 right-6 z-50 flex max-w-[min(90vw,600px)] items-center gap-4 border border-white/[0.12] bg-panel2 px-4 py-3 text-sm text-zinc-200">
           <span>{toast}</span>
           {undoArchiveIds.length > 0 && (
             <button
@@ -1188,8 +1188,8 @@ export default function LeadsPage() {
 
       {/* deleted lead archive / version history */}
       {historyOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-void/80 p-4 backdrop-blur-sm">
-          <div className="animate-fade-up flex max-h-[85vh] w-full max-w-4xl flex-col border border-white/[0.12] bg-panel shadow-2xl">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-void/85 p-4">
+          <div className="animate-fade-up flex max-h-[85vh] w-full max-w-4xl flex-col border border-white/[0.12] bg-panel">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-500">Lead recovery</div>
@@ -1246,7 +1246,7 @@ export default function LeadsPage() {
 
       {/* import modal */}
       {importOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-void/80 p-6 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-void/85 p-6">
           <div className="animate-fade-up w-full max-w-2xl border border-white/[0.12] bg-panel">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
               <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-400">
