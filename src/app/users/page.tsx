@@ -10,6 +10,7 @@ type AuthUser = {
   emailVerified?: boolean;
   role?: string;
   banned?: boolean | null;
+  designations?: string[];
   createdAt: string | Date;
 };
 
@@ -133,6 +134,9 @@ export default function UsersPage() {
               <div className="min-w-0">
                 <Link href={`/users/${encodeURIComponent(user.id)}`} className="truncate text-sm font-medium text-white transition-colors hover:text-lime-200">{user.name}</Link>
                 <div className="truncate text-xs text-zinc-500">{user.email}</div>
+                {user.designations && user.designations.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
+                  {user.designations.map((designation) => <span key={designation} className="border border-lime-300/15 bg-lime-300/[0.04] px-2 py-0.5 text-[9px] uppercase tracking-wide text-lime-100/80">{designation}</span>)}
+                </div>}
                 <div className="mt-1 text-[10px] uppercase tracking-wider text-zinc-600">
                   {user.banned ? "Disabled" : user.emailVerified ? "Verified" : "Awaiting email verification"} · joined {new Date(user.createdAt).toLocaleDateString()}
                 </div>

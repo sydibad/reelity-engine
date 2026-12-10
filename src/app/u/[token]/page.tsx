@@ -67,7 +67,7 @@ export default function UnsubscribePage({ params }: { params: Promise<{ token: s
             <button
               onClick={confirm}
               disabled={state === "working"}
-              className="mt-5 inline-flex cursor-pointer items-center gap-2 border border-accent bg-accent px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#ff6040] disabled:opacity-60"
+              className="mt-5 inline-flex cursor-pointer items-center gap-2 border border-accent bg-accent px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#e1e4e8] disabled:opacity-60"
             >
               {state === "working" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

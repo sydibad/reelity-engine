@@ -35,9 +35,9 @@ export async function POST(request: Request) {
     if (service === "local") {
       const cfg = await getLLMConfig();
       if (cfg.provider !== "local") {
-        throw new Error("Select the Local model engine and save first.");
+        throw new Error("Select the self-hosted model engine and save first.");
       }
-      if (!cfg.localBaseUrl) throw new Error("Enter the local server base URL and save first.");
+      if (!cfg.localBaseUrl) throw new Error("Enter the model server URL and save first.");
       if (!cfg.localModel) throw new Error("Enter the model name and save first.");
       const detail = await testLocalLLM(cfg);
       return Response.json({ ok: true, detail });

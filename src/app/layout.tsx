@@ -9,7 +9,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 export const metadata: Metadata = {
   title: "Reelity Outbound OS",
   description:
-    "Local command center: YouTube research → AI personalization → Gmail drafts. 100 personalized cold emails a day.",
+    "Your team’s command center for YouTube research, AI personalization, and Gmail outreach. Create up to 100 personalized emails a day.",
 };
 
 export const viewport: Viewport = {

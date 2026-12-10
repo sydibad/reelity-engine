@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { authUser } from "@/db/schema";
+import { authUser, userDesignations } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 
@@ -38,7 +38,16 @@ export async function GET(request: Request) {
       headers: request.headers,
       query: { limit, offset, sortBy: "createdAt", sortDirection: "desc" },
     });
-    return Response.json({ users: result.users, total: result.total });
+    const ids = result.users.map((user) => user.id);
+    const designationRows = ids.length
+      ? await db.select({ userId: userDesignations.userId, designations: userDesignations.designations })
+        .from(userDesignations).where(inArray(userDesignations.userId, ids))
+      : [];
+    const designationsByUser = new Map(designationRows.map((row) => [row.userId, row.designations]));
+    return Response.json({
+      users: result.users.map((user) => ({ ...user, designations: designationsByUser.get(user.id) ?? [] })),
+      total: result.total,
+    });
   } catch (error) {
     console.error("Unable to list users", error);
     return Response.json({ error: "Unable to load users" }, { status: 500 });
