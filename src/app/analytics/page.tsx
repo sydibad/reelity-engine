@@ -265,29 +265,33 @@ function TrendPanel({ trend }: { trend: DayRow[] }) {
                 <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
                 {!hoverDay && <span className="ml-auto text-[11px] text-zinc-600">Hover the chart for daily details</span>}
               </div>
-              {hoverDay && (
-                <div className="mt-2 flex justify-center">
-                  <span className={`inline-flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-3 py-1.5 text-[11px] text-zinc-300 ${tooltipVisible ? "metric-hover-enter" : "metric-hover-exit"}`} aria-live="polite">
-                    <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
-                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
-                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
-                    <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{hoverDay.replied} replies</span>
-                  </span>
+              <div className={`analytics-metric-slot ${hoverDay ? "is-visible" : ""}`}>
+                <div className="analytics-metric-slot-inner">
+                  {hoverDay && (
+                    <div className="flex justify-center py-2">
+                      <span className={`inline-flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-black/30 px-3 py-1.5 text-[11px] text-zinc-300 ${tooltipVisible ? "metric-hover-enter" : "metric-hover-exit"}`} aria-live="polite">
+                        <b className="font-medium text-white">{new Date(`${hoverDay.day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</b>
+                        <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-zinc-200" />{hoverDay.sent} sent</span>
+                        <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />{hoverDay.opened} opens</span>
+                        <span><i className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" />{hoverDay.replied} replies</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Interactive daily chart of email sends, unique opens and genuine replies" className="h-[230px] w-full cursor-crosshair sm:h-[280px]" onMouseMove={moveChartPointer} onMouseLeave={() => setHoverIndex(null)}>
+            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Interactive daily chart of email sends, unique opens and genuine replies" className="analytics-trend-chart h-[230px] w-full cursor-crosshair sm:h-[280px]" onMouseMove={moveChartPointer} onMouseLeave={() => setHoverIndex(null)}>
               <defs>
                 <linearGradient id="outreach-sent-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d1d5db" stopOpacity=".16"/><stop offset="100%" stopColor="#d1d5db" stopOpacity="0"/></linearGradient>
                 <linearGradient id="outreach-reply-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#6ee7b7" stopOpacity=".11"/><stop offset="100%" stopColor="#6ee7b7" stopOpacity="0"/></linearGradient>
                 <filter id="outreach-soft-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
               </defs>
               {ticks.map((tick, i) => <g key={i}><line x1={left} x2={W-right} y1={y(tick)} y2={y(tick)} stroke="#ffffff" strokeOpacity=".08" strokeDasharray="3 7"/><text x={left-10} y={y(tick)+4} textAnchor="end" fill="#858990" fontSize="11">{tick}</text></g>)}
-              <path d={sentArea} fill="url(#outreach-sent-fill)" />
-              {replies.length > 1 && <path d={`${replyPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z`} fill="url(#outreach-reply-fill)" />}
-              <path d={sentPath} fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
-              <path d={openPath} fill="none" stroke="#60a5fa" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
-              <path d={replyPath} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              <path className="analytics-area-fill" d={sentArea} fill="url(#outreach-sent-fill)" />
+              {replies.length > 1 && <path className="analytics-area-fill analytics-area-fill-delayed" d={`${replyPath} L ${x(trend.length - 1)} ${top + plotH} L ${x(0)} ${top + plotH} Z`} fill="url(#outreach-reply-fill)" />}
+              <path className="analytics-series-line analytics-series-line-sent" pathLength={1} d={sentPath} fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              <path className="analytics-series-line analytics-series-line-open" pathLength={1} d={openPath} fill="none" stroke="#60a5fa" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
+              <path className="analytics-series-line analytics-series-line-reply" pathLength={1} d={replyPath} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" filter="url(#outreach-soft-glow)" vectorEffect="non-scaling-stroke" />
               {hoverIndex !== null && <line x1={x(hoverIndex)} x2={x(hoverIndex)} y1={top} y2={top + plotH} stroke="#e5e7eb" strokeOpacity=".22" strokeDasharray="3 5" />}
               {trend.map((day, i) => <circle key={day.day} cx={x(i)} cy={y(day.replied)} r={hoverIndex === i ? 5 : 3.5} fill="#17191b" stroke="#6ee7b7" strokeWidth={hoverIndex === i ? 2 : 1.5}><title>{day.day}: {day.sent} sent, {day.opened} opens, {day.replied} replies</title></circle>)}
               {hoverIndex !== null && <><circle cx={x(hoverIndex)} cy={y(trend[hoverIndex].sent)} r="4.5" fill="#17191b" stroke="#d1d5db" strokeWidth="2"/><circle cx={x(hoverIndex)} cy={y(trend[hoverIndex].opened)} r="4" fill="#17191b" stroke="#60a5fa" strokeWidth="2"/></>}
@@ -596,7 +600,7 @@ export default function AnalyticsPage() {
                 </span>
               }
             />
-            <div className="flex items-end gap-1 p-6">
+            <div className="analytics-funnel-flow flex items-end gap-1 p-6">
               <FunnelBar label="Sent" value={f.sent} total={f.sent} color="#aeb4bc" />
               <div className="pb-8 font-mono text-[10px] text-zinc-700">→</div>
               <FunnelBar label="Opened" value={f.opened} total={f.sent} color="#858b93" />

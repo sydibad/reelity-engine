@@ -196,7 +196,7 @@ export function ReelityMistBackground() {
       if (disposed) return;
       if (lastTime && speed) animationTime += (now - lastTime) * speed / 1000;
       lastTime = now;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 767 ? 1 : 1.5);
       const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== width || canvas.height !== height) {

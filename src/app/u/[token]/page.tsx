@@ -40,7 +40,7 @@ export default function UnsubscribePage({ params }: { params: Promise<{ token: s
   };
 
   return (
-    <div className="-ml-60 flex min-h-[70vh] items-center justify-center px-6">
+    <div className="public-fullscreen-page -ml-60 flex min-h-[70vh] items-center justify-center px-6 py-8">
       <div className="w-full max-w-md glass p-8">
         <h1 className="mt-0 font-display text-2xl font-bold text-white">Unsubscribe</h1>
 

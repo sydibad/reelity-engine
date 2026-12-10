@@ -31,7 +31,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="-ml-60 flex min-h-screen items-center justify-center bg-[#111214] px-5 py-12 text-zinc-100">
+    <main className="public-fullscreen-page -ml-60 flex min-h-screen items-center justify-center bg-[#111214] px-5 py-12 text-zinc-100">
       <section className="w-full max-w-md border border-white/10 bg-[#17181b] p-7 shadow-2xl sm:p-9">
         <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-lime-400">Reelity Outbound</p>
         <h1 className="mt-4 font-display text-3xl font-semibold tracking-tight">Set a new password</h1>

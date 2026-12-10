@@ -11,6 +11,62 @@
     padding-top: calc(3.5rem + env(safe-area-inset-top));
     overflow-x: clip;
   }
+
+  /* Public auth/confirmation views have no mobile navigation bar. */
+  .app-main:has(.public-fullscreen-page) {
+    padding-top: 0 !important;
+    min-height: 100dvh;
+  }
+
+  .public-fullscreen-page {
+    width: 100%;
+    min-height: 100svh;
+    min-height: 100dvh;
+    margin-left: 0 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .public-fullscreen-page input,
+  .public-fullscreen-page textarea,
+  .public-fullscreen-page select {
+    max-width: 100%;
+    font-size: 16px !important;
+  }
+
+  .lead-status-tabs {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    margin-right: -1.5rem;
+    padding: 0 1.5rem 0.35rem 0;
+  }
+
+  .lead-status-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lead-status-tabs > button {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+
+  .mobile-lead-list input:not([type="checkbox"]) {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .mobile-lead-list article {
+    scroll-margin-top: 4.5rem;
+  }
+
+  .app-page input:not([type="checkbox"]),
+  .app-page textarea,
+  .app-page select {
+    font-size: max(16px, 1em);
+  }
 }
 
 @media (min-width: 1024px) {
@@ -20,8 +76,14 @@
 }
 
 .app-page {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+
+.app-main > *,
+.app-page .grid > * {
+  min-width: 0;
 }
 
 @media (max-width: 767px) {
@@ -107,6 +169,72 @@
     bottom: calc(1rem + env(safe-area-inset-bottom));
     left: 1rem;
   }
+
+  /* Give long account/action dialogs a scrollable viewport above the keyboard. */
+  .app-page .fixed.inset-0 > * {
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lead-detail-toolbar {
+    margin-inline: -1rem !important;
+    padding-inline: 1rem !important;
+  }
+
+  .lead-detail-toolbar > div:first-child,
+  .lead-detail-toolbar > div:first-child > div:first-child {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .lead-detail-toolbar > div:first-child h1 {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .lead-detail-toolbar > div:last-child {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .lead-detail-toolbar > div:last-child > button {
+    flex: 1 1 calc(50% - 0.5rem);
+  }
+
+  .lead-detail-toolbar > div:last-child > button:last-child {
+    flex: 0 0 2.75rem;
+  }
+
+  .signin-right-panel {
+    justify-content: flex-start;
+    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+
+  .analytics-funnel-flow {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .analytics-funnel-flow > .flex-1 {
+    flex: 0 0 64px;
+  }
+
+  .analytics-funnel-flow > .pb-8 {
+    flex: 0 0 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .signin-card {
+    padding: 1.25rem !important;
+  }
+
+  .signin-card form {
+    gap: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -114,42 +242,5 @@
   .app-page .animate-fade-up {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-@media (max-width: 1023px) {
-  .lead-status-tabs {
-    flex-wrap: nowrap !important;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    margin-right: -1.5rem;
-    padding: 0 1.5rem 0.35rem 0;
-  }
-
-  .lead-status-tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .lead-status-tabs > button {
-    flex: 0 0 auto;
-    min-height: 40px;
-  }
-
-  .mobile-lead-list input:not([type="checkbox"]) {
-    width: 100%;
-    min-width: 0;
-    min-height: 42px;
-    font-size: 16px;
-  }
-
-  .mobile-lead-list article {
-    scroll-margin-top: 4.5rem;
-  }
-
-  .app-page input:not([type="checkbox"]),
-  .app-page textarea,
-  .app-page select {
-    font-size: max(16px, 1em);
   }
 }
