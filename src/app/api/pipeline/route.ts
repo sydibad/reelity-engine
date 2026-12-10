@@ -1,5 +1,5 @@
 import { runDraft, runGenerate, runResearch, runSend } from "@/lib/pipeline";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 import { finishPipelineRun, getPipelineRun, heartbeatPipelineRun, updatePipelineRunProgress } from "@/lib/pipeline-run-store";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     if (stage === "full") {
       const r1 = await runResearch({ leadIds, limit });
       const r2 = r1.succeeded > 0 ? await runGenerate({ limit }) : null;
+      await logActivityForRequest(request, "Ran the full lead pipeline", { stage: "pipeline" });
       return Response.json({ stage, results: [r1, r2].filter(Boolean) });
     }
 
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
       default:
         return Response.json({ error: `Unknown stage "${stage}"` }, { status: 400 });
     }
+    if (result) await logActivityForRequest(request, `Ran ${stage} pipeline stage`, { stage: "pipeline" });
     if (runId && result) {
       const run = await updatePipelineRunProgress(runId, {
         stage,
@@ -73,7 +75,7 @@ export async function POST(request: Request) {
   } catch (e) {
     const message = e instanceof Error ? e.message : "Pipeline failed";
     if (activeRunId) await finishPipelineRun(activeRunId, true).catch(() => null);
-    await logActivity(message, { level: "error", stage: "pipeline" });
+    await logActivityForRequest(request, message, { level: "error", stage: "pipeline" });
     return Response.json({ error: message }, { status: 500 });
   }
 }

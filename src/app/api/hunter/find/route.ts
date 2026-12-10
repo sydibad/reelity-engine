@@ -1,4 +1,5 @@
 import { describeError } from "@/lib/errors";
+import { logActivityForRequest } from "@/lib/activity";
 import { findEmailForLead, getHunterKey } from "@/lib/hunter";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
     }
 
     const result = await findEmailForLead(leadId);
+    await logActivityForRequest(request, `Used Hunter to find a contact email for lead #${leadId}`, { stage: "leads" });
     return Response.json(result);
   } catch (e) {
     return Response.json({ ok: false, error: describeError(e) }, { status: 200 });

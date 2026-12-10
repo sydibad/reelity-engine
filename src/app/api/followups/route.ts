@@ -1,7 +1,7 @@
 import { describeError } from "@/lib/errors";
 import { followupStatus, runFollowups } from "@/lib/followups";
 import { getSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
-import { logActivity } from "@/lib/activity";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -49,7 +49,8 @@ export async function POST(request: Request) {
           String(Math.min(6, Math.max(1, Math.round(body.maxCount))))
         );
       }
-      await logActivity(
+      await logActivityForRequest(
+        request,
         `Follow-ups ${body.enabled ? "enabled" : "saved"}: ${body.delayDays ?? "?"}d delay, max ${body.maxCount ?? "?"}`,
         { level: "info", stage: "followup" }
       );
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
 
     if (action === "run") {
       const result = await runFollowups({ dryRun: body?.dryRun === true, limit: 10 });
+      await logActivityForRequest(request, `${body?.dryRun === true ? "Previewed" : "Ran"} follow-ups`, { stage: "followup" });
       return Response.json({ ok: true, result, ...(await followupStatus()) });
     }
 

@@ -105,12 +105,12 @@ function SignInForm() {
         </div>
       </aside>
 
-      <section className="flex min-w-0 flex-1 flex-col items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
+      <section className="signin-right-panel flex min-w-0 flex-1 flex-col items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
         <div className="mb-8 lg:hidden">
           <BrandLockup size="signIn" priority />
         </div>
 
-        <div className="w-full max-w-[430px] border border-white/[0.09] bg-[#151618] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-9">
+        <div className="signin-card w-full max-w-[430px] border border-white/[0.09] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-9">
           <div className="mb-7 border-b border-white/[0.08] pb-6">
             <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-lime-300">Account access</p>
             <h1 className="mt-3 text-[1.85rem] font-semibold tracking-[-0.04em] text-white sm:text-3xl">Welcome back</h1>

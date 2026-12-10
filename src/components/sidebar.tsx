@@ -23,14 +23,14 @@ import {
 import { useTheme } from "@/components/theme-provider";
 import { authClient } from "@/lib/auth-client";
 import { BrandLockup } from "@/components/brand-lockup";
+import { DEFAULT_MEMBER_PERMISSIONS } from "@/lib/access-control";
 
 const NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/leads", label: "Lead Pipeline", icon: Rows3, exact: false },
-  { href: "/discover", label: "Discovery Engine", icon: Compass, exact: false },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, exact: false },
-  { href: "/source", label: "Scheduler", icon: CalendarClock, exact: false },
-  { href: "/settings", label: "Connections", icon: SlidersHorizontal, exact: false },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true, permission: "dashboard.view" },
+  { href: "/leads", label: "Lead Pipeline", icon: Rows3, exact: false, permission: "leads.view" },
+  { href: "/discover", label: "Discovery Engine", icon: Compass, exact: false, permission: "discovery.view" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, exact: false, permission: "analytics.view" },
+  { href: "/source", label: "Scheduler", icon: CalendarClock, exact: false, permission: "scheduler.view" },
 ];
 
 function StatusDot({ ok }: { ok: boolean | undefined }) {
@@ -57,13 +57,33 @@ export function Sidebar() {
   const { theme } = useTheme();
   const { data: authSession } = authClient.useSession();
   const isAdmin = authSession?.user?.role === "admin";
-  const navItems = isAdmin
-    ? [...NAV.slice(0, -1), { href: "/users", label: "Users", icon: UserRound, exact: false }, NAV[NAV.length - 1]]
-    : NAV.slice(0, -1);
+  const [permissions, setPermissions] = useState<string[]>([...DEFAULT_MEMBER_PERMISSIONS]);
   const [integ, setInteg] = useState<IntegrationState | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navItems = [
+    ...NAV.filter((item) => isAdmin || permissions.includes(item.permission)),
+    ...(isAdmin ? [
+      { href: "/users", label: "Users", icon: UserRound, exact: false },
+      { href: "/settings", label: "Connections", icon: SlidersHorizontal, exact: false },
+    ] : []),
+  ];
 
   useEffect(() => {
+    const userId = authSession?.user?.id;
+    if (!userId || isAdmin) return;
+    let alive = true;
+    fetch("/api/access", { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (alive && Array.isArray(data?.permissions)) setPermissions(data.permissions);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [authSession?.user?.id, isAdmin, pathname]);
+
+  useEffect(() => {
+    // Reset the overlay when route navigation completes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
   }, [pathname]);
 

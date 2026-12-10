@@ -22,9 +22,10 @@ Back up PostgreSQL first, then apply the additive, idempotent auth migration:
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0001_auth_and_actor.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0002_user_access_history.sql
 ```
 
-It creates auth tables and adds an optional actor reference to `activity_log`; it does not alter or remove leads, tracking, or existing settings data. Do not deploy the auth-gated application before the migration is applied.
+The first migration creates Better Auth tables and adds an optional actor reference to `activity_log`; the second adds per-user workspace permissions and a durable audit log, backfilling retained actor-attributed activity. These migrations do not alter or remove leads, tracking, or existing settings data. Apply them in order, and do not deploy the auth-gated application before they are applied.
 
 ## First-admin bootstrap and rollout
 

@@ -2,6 +2,7 @@ import { describeError } from "@/lib/errors";
 import { recentInbound, replyStats, syncReplies } from "@/lib/replies";
 import { getSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
 import { hasReplyScope, GMAIL_SCOPES } from "@/lib/gmail";
+import { logActivityForRequest } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -39,14 +40,17 @@ export async function POST(request: Request) {
 
     if (action === "enable") {
       await setSetting(SETTING_KEYS.replyTrackingEnabled, "true");
+      await logActivityForRequest(request, "Enabled reply tracking", { stage: "replies" });
       return Response.json({ ok: true, enabled: true });
     }
     if (action === "disable") {
       await setSetting(SETTING_KEYS.replyTrackingEnabled, "false");
+      await logActivityForRequest(request, "Disabled reply tracking", { stage: "replies" });
       return Response.json({ ok: true, enabled: false });
     }
     if (action === "sync") {
       const result = await syncReplies({ force: true });
+      await logActivityForRequest(request, "Manually synced inbox replies", { stage: "replies" });
       return Response.json({ ok: true, result, stats: await replyStats() });
     }
 

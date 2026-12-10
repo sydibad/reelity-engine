@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertAuthConfiguration, auth } from "@/lib/auth";
+import { canAccessApi, firstPermittedPage, getPagePermission } from "@/lib/access-control";
+import { getUserPermissions } from "@/lib/user-permissions";
 
 const PUBLIC_PATHS = ["/sign-in", "/reset-password", "/u", "/api/auth", "/api/health", "/api/unsubscribe"];
 const ADMIN_PAGE_PREFIXES = ["/settings", "/users"];
@@ -62,6 +64,29 @@ export async function proxy(request: NextRequest) {
     if ((adminPage || adminApi) && session.user.role !== "admin") {
       if (isApi) return Response.json({ error: "Administrator access required" }, { status: 403 });
       return NextResponse.redirect(new URL("/", request.url));
+    }
+
+    if (session.user.role !== "admin") {
+      const permissions = await getUserPermissions(session.user.id, session.user.role ?? "user");
+      if (isApi) {
+        let action: string | undefined;
+        let stage: string | undefined;
+        if (request.method === "POST" && ["/api/discovery", "/api/pipeline", "/api/pipeline/control", "/api/automation", "/api/followups"].includes(pathname)) {
+          const body = await request.clone().json().catch(() => null) as { action?: unknown; stage?: unknown } | null;
+          action = typeof body?.action === "string" ? body.action : undefined;
+          stage = typeof body?.stage === "string" ? body.stage : undefined;
+        }
+        if (!canAccessApi(pathname, request.method, action, stage, permissions)) {
+          return Response.json({ error: "You do not have permission to perform this action" }, { status: 403 });
+        }
+      } else {
+        const requiredPage = getPagePermission(pathname);
+        if (requiredPage && !permissions.includes(requiredPage)) {
+          const fallback = firstPermittedPage(permissions);
+          if (fallback) return NextResponse.redirect(new URL(fallback, request.url));
+          return new NextResponse("Your account has no workspace pages assigned. Contact an administrator.", { status: 403 });
+        }
+      }
     }
 
     return NextResponse.next();
