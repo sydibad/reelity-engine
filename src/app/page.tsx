@@ -8,6 +8,11 @@ import {
   ArrowUpRight,
   KeyRound,
   AlertCircle,
+  Users,
+  SearchCheck,
+  MailCheck,
+  FilePenLine,
+  Send,
 } from "lucide-react";
 import { Panel, PanelHeader, StatusPill, cx } from "@/components/ui";
 import { RunControls } from "@/components/run-controls";
@@ -20,20 +25,23 @@ function Stat({
   sub,
   accent,
   className,
+  icon: Icon,
 }: {
   label: string;
   value: string | number;
   sub?: string;
   accent?: boolean;
   className?: string;
+  icon: typeof Users;
 }) {
   return (
-    <div className={`dashboard-stat min-w-0 p-4 ${className ?? ""}`}>
-      <div className="dashboard-stat-label">{label}</div>
-      <div className={`tnum mt-3 font-display text-[30px] font-medium leading-none ${accent ? "text-accent" : "text-white"}`}>
+    <div className={`dashboard-stat relative min-w-0 overflow-hidden p-4 ${className ?? ""}`}>
+      <Icon aria-hidden="true" className="pointer-events-none absolute right-4 top-4 h-8 w-8 text-white/[0.07]" strokeWidth={1.35} />
+      <div className="relative z-10 dashboard-stat-label">{label}</div>
+      <div className={`relative z-10 tnum mt-3 font-display text-[30px] font-medium leading-none ${accent ? "text-accent" : "text-white"}`}>
         {value}
       </div>
-      {sub && <div className="mt-2 text-[11px] leading-snug text-zinc-500">{sub}</div>}
+      {sub && <div className="relative z-10 mt-2 text-[11px] leading-snug text-zinc-500">{sub}</div>}
     </div>
   );
 }
@@ -97,10 +105,11 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <div className="text-[12px] text-zinc-500">YouTube outreach</div>
-          <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-white">
-            Lead pipeline
+          <div className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">REELITY / COMMAND CENTER</div>
+          <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight text-white">
+            Command Center
           </h1>
+          <p className="mt-1 text-sm text-zinc-500">YouTube outreach overview</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[12px] text-zinc-500">{today}</span>
@@ -183,15 +192,17 @@ export default function DashboardPage() {
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
         <Stat
           className="xl:col-span-2"
+          icon={Users}
           label="Total leads"
           value={stats?.total ?? "—"}
           sub={`${stats?.createdToday ?? 0} added today`}
         />
-        <Stat label="Researched" value={c.researched ?? "—"} sub="Ready for writing" />
-        <Stat label="Emails written" value={written || "—"} sub="In the pipeline" />
-        <Stat label="Needs an email" value={c.email_required ?? "—"} sub="Manual lookup queue" accent={(c.email_required ?? 0) > 0} />
-        <Stat label="Drafted" value={c.drafted ?? "—"} sub="Waiting in Gmail" />
-        <Stat label="Sent" value={c.sent ?? "—"} sub={`${stats?.sentToday ?? 0} today`} accent />
+        <Stat icon={SearchCheck} label="Researched" value={c.researched ?? "—"} sub="Ready for writing" />
+        <Stat icon={MailCheck} label="Emails written" value={written || "—"} sub="In the pipeline" />
+        <Stat icon={MailWarning}
+          label="Needs an email" value={c.email_required ?? "—"} sub="Manual lookup queue" accent={(c.email_required ?? 0) > 0} />
+        <Stat icon={FilePenLine} label="Drafted" value={c.drafted ?? "—"} sub="Waiting in Gmail" />
+        <Stat icon={Send} label="Sent" value={c.sent ?? "—"} sub={`${stats?.sentToday ?? 0} today`} accent />
       </div>
 
       {/* Outcome health */}
