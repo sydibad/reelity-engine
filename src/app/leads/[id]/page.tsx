@@ -299,7 +299,7 @@ export default function LeadDetailPage() {
   return (
     <div className="app-page px-6 py-8 lg:px-10 lg:py-9">
       {/* header — sticky so Approve/Delete/Re-send stay reachable while scrolling */}
-      <div className="sticky top-0 z-30 -mx-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-void/95 px-6 py-3 backdrop-blur lg:-mx-8 lg:px-8">
+      <div className="sticky top-0 z-30 -mx-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-void px-6 py-3 lg:-mx-8 lg:px-8">
         <div className="flex items-center gap-4">
           <button
             onClick={goBack}

@@ -97,7 +97,7 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <div className="text-[11px] text-zinc-500">Reelity · YouTube outreach</div>
+          <div className="text-[12px] text-zinc-500">YouTube outreach</div>
           <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-white">
             Lead pipeline
           </h1>

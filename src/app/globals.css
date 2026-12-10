@@ -1,23 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  /* Surfaces. Panel colours are the *opaque* equivalents of the glass layers,
-     so anything that needs a solid fill (charts, inputs) still matches. */
-  --color-void: #08090b;
-  --color-panel: #0e1013;
-  --color-panel2: #14171b;
-  --color-panel3: #1a1e24;
-  --color-line: #1e2228;
-  --color-line2: #2a2f37;
-  --color-accent: #ff4d2e;
-  --color-accent-dim: #b33218;
+  /* Opaque charcoal surfaces keep cards, controls, and charts in one neutral ramp. */
+  --color-void: #0d0e10;
+  --color-panel: #151618;
+  --color-panel2: #1d1f22;
+  --color-panel3: #292c30;
+  --color-line: #2c2e32;
+  --color-line2: #41444a;
+  --color-accent: #c6cbd1;
+  --color-accent-dim: #858b93;
   --color-signal: #a3e635;
   --color-warn: #fbbf24;
   --color-danger: #f87171;
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-ui);
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --font-code: var(--font-mono);
 
-  /* Radius scale (v1.6 "liquid glass"). One scale so every surface agrees. */
+  /* A small radius scale keeps cards, controls, and nested surfaces coherent. */
   --radius-xs: 6px;
   --radius-sm: 10px;
   --radius-md: 14px;
@@ -27,42 +28,30 @@
 }
 
 :root {
-  --color-accent-rgb: 255, 77, 46;
+  --color-accent-rgb: 198, 203, 209;
   --base-font-size: 14px;
-  /* Kept for backwards compatibility with inline `var(--radius)` users; the
-     liquid-glass look defaults to the small scale step. */
+  /* Shared radius for legacy inline consumers. */
   --radius: 10px;
 
-  /* ---- glass surface system ---- */
-  /* Fill of a raised surface. Raised enough to read as a pane of glass sitting
-     *above* the page, not a cut-out in it. */
-  --glass-bg: rgba(255, 255, 255, 0.055);
-  /* Nested / inset surfaces. */
-  --glass-bg-2: rgba(255, 255, 255, 0.035);
-  /* The 1px "lit edge": bright at the top, fading down, like real glass. */
-  --glass-edge: rgba(255, 255, 255, 0.22);
-  --glass-edge-soft: rgba(255, 255, 255, 0.09);
-  /* Inner top highlight, simulating light catching the bevel. */
-  --glass-inner: rgba(255, 255, 255, 0.07);
-  /* Ambient depth. Deliberately subtle — premium reads as restraint. */
-  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
-    0 10px 30px -12px rgba(0, 0, 0, 0.75);
-  --glass-blur: 16px;
+  /* Legacy surface tokens now resolve to opaque, flat layers. */
+  --glass-bg: #191a1c;
+  --glass-bg-2: #202124;
+  --glass-edge: rgba(255, 255, 255, 0.08);
+  --glass-edge-soft: rgba(255, 255, 255, 0.08);
+  --glass-inner: transparent;
+  --glass-shadow: none;
+  --glass-blur: 0px;
 }
 
 html {
-  background: #0a0c10;
+  background: #101113;
   color-scheme: dark;
 }
 
 body {
-  /* Slightly lifted from the old #08090b so glass surfaces can read as
-     *lighter* than the page. On pure black every translucent fill looks like a
-     hole instead of a raised pane — that was the difference between this and
-     a convincing glass UI. */
-  background: #0a0c10;
+  background: #101113;
   color: #e8eaec;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--base-font-size);
   -webkit-font-smoothing: antialiased;
 }
@@ -89,170 +78,57 @@ body {
   background: transparent;
 }
 
-/* ---------- ambient backdrop (v1.6 "liquid glass") ----------
-   The old style was flat #08090b with a noise layer. Glass needs something
-   *behind* it to refract, otherwise "transparent panels" just look grey and
-   cheap. This paints one very low-contrast aurora: a warm accent bloom top-left
-   and a cool teal counterweight bottom-right. Alpha values are intentionally
-   tiny (0.05-0.10) — the premium effect comes from the glass edges, not from
-   saturated colour. `--ambient-opacity` lets Customize dial the whole thing
-   down to zero for anyone who prefers the flat look. */
-.ambient-aurora {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: var(--ambient-opacity, 1);
-  transition: opacity 400ms ease;
-  background:
-    radial-gradient(
-      58rem 40rem at 6% -8%,
-      rgba(var(--color-accent-rgb), 0.45),
-      transparent 58%
-    ),
-    radial-gradient(
-      54rem 34rem at 98% 2%,
-      rgba(56, 189, 248, 0.22),
-      transparent 60%
-    ),
-    radial-gradient(
-      46rem 36rem at 74% 104%,
-      rgba(163, 230, 53, 0.14),
-      transparent 58%
-    ),
-    /* A faint cool wash across the whole canvas keeps the glass from sitting
-       on pure black, which is what makes it look like real material. */
-    radial-gradient(
-      80rem 60rem at 50% 40%,
-      rgba(120, 140, 180, 0.09),
-      transparent 72%
-    );
-}
+/* Flat surface primitives for the dark outreach workspace. */
 
-/* A faint vignette so the aurora does not wash out the page edges. */
-.ambient-vignette {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(
-    130% 100% at 50% 0%,
-    transparent 55%,
-    rgba(0, 0, 0, 0.42) 100%
-  );
-}
-
-/* ---------- glass surfaces ---------- */
-
-/* Raised surface: a panel, card or table shell. */
 .glass {
+  position: relative;
   background: var(--glass-bg);
   border: 1px solid var(--glass-edge-soft);
-  border-radius: var(--glass-radius, var(--radius-lg));
-  box-shadow:
-    /* light catching the top bevel */
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-    /* the pane's own drop shadow */
-    0 12px 32px -14px rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(var(--glass-blur)) saturate(125%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(125%);
-  /* Isolate the blur so children compositing (charts, canvases) behave. */
-  position: relative;
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-/* The "lit top edge". Drawn as a pseudo-element so it can fade across the
-   width, which a plain border cannot do. */
-.glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    180deg,
-    var(--glass-edge),
-    transparent 34%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
+.glass::before,
+.glass-sheen::after {
+  display: none;
 }
 
-/* Nested / inset surface (rows, sub-panels, inputs). No blur: nesting blurs
-   gets expensive and looks muddy. */
 .glass-2 {
   background: var(--glass-bg-2);
   border: 1px solid var(--glass-edge-soft);
-  border-radius: calc(var(--glass-radius, var(--radius-md)) - 3px);
+  border-radius: 8px;
 }
 
-/* A gentle sheen along the top of a card, as if lit from above. */
-.glass-sheen::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.16),
-    transparent
-  );
-  pointer-events: none;
-}
-
-/* Pill: fully rounded interactive element (buttons, chips, tabs). */
 .glass-pill {
   border-radius: var(--radius-pill);
 }
 
-/* Accent-tinted glass, for the selected/active state. */
 .glass-accent {
-  background: rgba(var(--color-accent-rgb), 0.10);
-  border-color: rgba(var(--color-accent-rgb), 0.35);
+  background: rgba(var(--color-accent-rgb), 0.08);
+  border-color: rgba(var(--color-accent-rgb), 0.32);
 }
 
-/* Hover lift for interactive glass. */
 .glass-hover {
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease,
-    box-shadow 160ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
+
 .glass-hover:hover {
-  background: rgba(255, 255, 255, 0.055);
+  background: #25272a;
   border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Frosted bar that floats over content (sticky headers, bulk action bar). */
 .glass-bar {
-  background: rgba(12, 14, 18, 0.62);
+  background: #151618;
   border: 1px solid var(--glass-edge-soft);
-  border-radius: var(--glass-radius, var(--radius-md));
-  backdrop-filter: blur(20px) saturate(130%);
-  -webkit-backdrop-filter: blur(20px) saturate(130%);
-  box-shadow: 0 12px 40px -18px rgba(0, 0, 0, 0.9);
+  border-radius: 10px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-/* ---------- textures (SVG textures only, no gradients) ---------- */
-.noise-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 70;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
+/* ---------- lightweight data textures ---------- */
 .dotgrid {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='1' cy='1' r='1' fill='%231d222a'/%3E%3C/svg%3E");
 }
@@ -296,30 +172,28 @@ body {
 
 /* ---------- form controls ---------- */
 
-/* v1.6: inputs are inset glass rather than flat black wells. Done with a
-   class + element selectors so the ~40 existing call sites keep their layout
-   utilities and only the surface treatment changes here. */
+/* Flat, high-contrast input surfaces shared across forms and filters. */
 .field-glass,
 input.border.bg-void,
 textarea.border.bg-void,
 select.border.bg-void {
-  background: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  border-radius: 10px !important;
+  background: #18191b !important;
+  border-color: #303237 !important;
+  border-radius: 8px !important;
 }
 .field-glass:focus,
 input.border.bg-void:focus,
 textarea.border.bg-void:focus,
 select.border.bg-void:focus {
-  background: rgba(255, 255, 255, 0.06) !important;
+  background: #1b1c1f !important;
 }
 
 input, textarea, select {
   outline: none;
 }
 input:focus, textarea:focus, select:focus {
-  border-color: rgba(var(--color-accent-rgb), 0.55) !important;
-  box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.12);
+  border-color: rgba(var(--color-accent-rgb), 0.65) !important;
+  box-shadow: 0 0 0 2px rgba(var(--color-accent-rgb), 0.12);
 }
 
 input[type="number"]::-webkit-outer-spin-button,
@@ -332,61 +206,138 @@ input[type="number"]::-webkit-inner-spin-button {
   font-variant-numeric: tabular-nums;
 }
 
-/* Command Center — Unslop direction: quiet research desk, coral as the single
-   brand accent, with live pipeline and outreach data carrying the visual weight. */
-body:has(.command-center-page) {
-  background: #141415;
+/* App-wide visual language: black and silver surfaces, crisp borders, and restrained color for meaningful status or data. */
+body:has(.app-main) {
+  background: #101113;
 }
 
-body:has(.command-center-page) .ambient-aurora,
-body:has(.command-center-page) .ambient-vignette,
-body:has(.command-center-page) .noise-overlay {
-  display: none;
+body:has(.app-main) aside {
+  background: #0d0e10 !important;
+  border-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-body:has(.command-center-page) aside {
-  background: #0f0f10;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+body:has(.app-main) .mobile-topbar,
+body:has(.app-main) #mobile-navigation {
+  background: #0d0e10 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-body:has(.command-center-page) aside .font-mono {
+.app-main .glass {
+  position: relative;
+  background: #191a1c !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-main .glass::before,
+.app-main .glass-sheen::after {
+  display: none !important;
+}
+
+.app-main .glass-2 {
+  background: #202124 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+}
+
+.app-main .glass-hover {
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.app-main .glass-hover:hover {
+  background: #232528 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.app-main .glass-bar {
+  background: #18191b !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-main button:not([aria-pressed]) {
+  border-radius: 8px;
+  box-shadow: none !important;
+  letter-spacing: 0;
+  text-transform: none;
+  transition-property: color, background-color, border-color, opacity;
+}
+
+.app-main button.bg-accent {
+  color: #171717;
+}
+
+.app-main [class*="shadow-"],
+aside [class*="shadow-"] {
+  box-shadow: none !important;
+}
+
+.app-main .field-glass,
+.app-main input,
+.app-main textarea,
+.app-main select,
+.app-main input.border.bg-void,
+.app-main textarea.border.bg-void,
+.app-main select.border.bg-void {
+  border-radius: 8px !important;
+  background-color: #18191b !important;
+  border-color: #303237 !important;
+  box-shadow: none;
+}
+
+.app-main [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-main .field-glass:focus,
+.app-main input:focus,
+.app-main textarea:focus,
+.app-main select:focus,
+.app-main input.border.bg-void:focus,
+.app-main textarea.border.bg-void:focus,
+.app-main select.border.bg-void:focus {
+  background-color: #1b1c1f !important;
+  border-color: rgba(var(--color-accent-rgb), 0.65) !important;
+  box-shadow: 0 0 0 2px rgba(var(--color-accent-rgb), 0.12) !important;
+}
+
+/* One readable sans face for interface copy; retain mono only in the activity log. */
+.font-mono {
+  font-family: var(--font-ui);
   letter-spacing: 0;
 }
 
-body:has(.command-center-page) aside nav a {
-  min-height: 36px;
-  padding-block: 8px;
-  transition-property: color, background-color, border-color;
+.font-mono.uppercase,
+button.uppercase {
+  text-transform: none;
 }
 
-.command-center-page .glass {
-  background: #19191b;
-  border-color: rgba(237, 237, 237, 0.08);
-  border-radius: 12px;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+button[class*="tracking-"] {
+  letter-spacing: 0;
 }
 
-.command-center-page .glass::before,
-.command-center-page .glass-sheen::after {
-  display: none;
+body [class*="text-[8px]"],
+body [class*="text-[9px]"] {
+  font-size: 11px !important;
+  line-height: 1.4;
 }
 
-.command-center-page .glass-2 {
-  background: #232325;
-  border-color: rgba(237, 237, 237, 0.08);
-  border-radius: 8px;
-}
-
-.command-center-page .glass-hover {
-  transition-property: background-color, border-color;
-}
-
-.command-center-page .glass-hover:hover {
-  background: #232325;
-  border-color: rgba(237, 237, 237, 0.12);
+body [class*="text-[10px]"],
+body [class*="text-[11px]"] {
+  font-size: 12px !important;
+  line-height: 1.45;
 }
 
 .command-center-page .dashboard-stat {
@@ -433,7 +384,7 @@ body:has(.command-center-page) aside nav a {
 
 .command-center-page .dashboard-outcome-value {
   margin-top: 14px;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 30px;
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -456,20 +407,9 @@ body:has(.command-center-page) aside nav a {
   }
 }
 
-.command-center-page button:not([aria-pressed]) {
-  border-radius: 10px;
-  letter-spacing: 0;
-  text-transform: none;
-  transition-property: color, background-color, border-color, opacity;
-  box-shadow: none;
-}
-
-.command-center-page button.bg-accent {
-  color: #171717;
-}
-
 .command-center-page .command-activity-feed {
   background-image: none;
+  font-family: var(--font-code);
   font-size: 12px;
 }
 

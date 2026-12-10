@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,9 +10,7 @@ import {
   SlidersHorizontal,
   CalendarClock,
   Compass,
-  Palette,
   BarChart3,
-  Play,
   Clapperboard,
   Table2,
   Sparkles,
@@ -29,7 +28,6 @@ const NAV = [
   { href: "/analytics", label: "KPI Dashboard", icon: BarChart3, exact: false },
   { href: "/source", label: "Scheduler", icon: CalendarClock, exact: false },
   { href: "/settings", label: "Connections", icon: SlidersHorizontal, exact: false },
-  { href: "/customize", label: "Customize", icon: Palette, exact: false },
 ];
 
 interface IntegrationState {
@@ -102,27 +100,31 @@ export function Sidebar() {
 
   return (
     <>
-      <header className="mobile-topbar fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/[0.08] bg-[rgba(10,12,15,0.82)] px-4 backdrop-blur-xl lg:hidden">
-        <Link href="/" className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-accent/50 bg-accent text-void">
-            <Play className="h-3.5 w-3.5 fill-current" />
-          </span>
-          <span className="font-display text-sm font-bold tracking-[0.2em] text-white">REELITY</span>
-        </Link>
+      <header className="mobile-topbar fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/[0.08] bg-[#111214] px-4 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileOpen((open) => !open)}
           aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={mobileOpen}
           aria-controls="mobile-navigation"
-          className="flex h-10 w-10 items-center justify-center border border-white/10 text-zinc-200 active:bg-white/10"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 text-zinc-200 transition-colors hover:bg-white/[0.06]"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
+        <Link href="/" aria-label="Reelity home" className="ml-auto flex items-center">
+          <Image
+            src="/reelity-logo.png"
+            alt="Reelity"
+            width={180}
+            height={64}
+            priority
+            className="h-8 w-auto object-contain"
+          />
+        </Link>
       </header>
 
       {mobileOpen && (
-        <div id="mobile-navigation" role="dialog" aria-modal="true" aria-label="Main navigation" className="fixed inset-0 z-50 overflow-y-auto bg-[#090b0e]/95 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-2xl lg:hidden">
+        <div id="mobile-navigation" role="dialog" aria-modal="true" aria-label="Main navigation" className="fixed inset-0 z-50 overflow-y-auto bg-[#111214] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] lg:hidden">
           <div className="flex h-12 items-center justify-between border-b border-white/[0.08] pb-3">
             <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-zinc-500">Navigation</span>
             <button
@@ -169,27 +171,21 @@ export function Sidebar() {
         </div>
       )}
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.06] bg-[rgba(10,12,15,0.55)] backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#111214] lg:flex">
         {/* Brand */}
-        <Link href="/" className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 transition-opacity hover:opacity-80">
-          <div
-            className="flex h-9 w-9 items-center justify-center border shadow-[0_6px_18px_-8px_rgba(var(--color-accent-rgb),0.9)]"
-            style={{
-              borderColor: "rgba(var(--color-accent-rgb), 0.6)",
-              background: "var(--color-accent)",
-              borderRadius: "var(--radius-sm)",
-            }}
-          >
-            <Play className="h-4 w-4 fill-void text-void" />
-          </div>
-          <div className="leading-none">
-            <div className="font-display text-[15px] font-bold tracking-[0.22em] text-white">
-              REELITY
-            </div>
-            <div className="mt-1 font-mono text-[9px] tracking-[0.3em] text-zinc-500">
-              OUTBOUND SYSTEM
-            </div>
-          </div>
+        <Link
+          href="/"
+          aria-label="Reelity home"
+          className="flex items-center justify-start border-b border-white/[0.07] px-6 py-4 transition-opacity hover:opacity-80"
+        >
+          <Image
+            src="/reelity-logo.png"
+            alt="Reelity"
+            width={240}
+            height={84}
+            priority
+            className="h-[46px] w-auto object-contain"
+          />
         </Link>
 
         {/* Nav */}
@@ -206,7 +202,7 @@ export function Sidebar() {
                 href={item.href}
                 className={`group mb-1 flex items-center gap-3 border px-3 ${navPy} text-[13px] transition-all duration-150 ${
                   active
-                    ? "border-accent/30 bg-accent/10 text-white shadow-[0_6px_18px_-12px_rgba(var(--color-accent-rgb),0.9)]"
+                      ? "border-accent/30 bg-accent/10 text-white"
                     : "border-transparent text-zinc-500 hover:border-white/[0.06] hover:bg-white/[0.04] hover:text-zinc-200"
                 }`}
                 style={{ borderRadius: "var(--radius, 0)" }}

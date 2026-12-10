@@ -13,7 +13,7 @@ export function StatusPill({ status, className }: { status: string; className?: 
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 font-sans text-xs font-medium",
         meta.bg,
         meta.border,
         meta.color,
@@ -27,10 +27,8 @@ export function StatusPill({ status, className }: { status: string; className?: 
 }
 
 /**
- * Raised surface. v1.6 renders every panel as *glass* — a translucent fill, a
- * lit top edge and a soft ambient shadow — instead of a flat bordered box.
- * `overflow-hidden` keeps inner content (tables, list rows) inside the
- * rounded corners without each caller having to remember.
+ * Shared flat panel surface. `overflow-hidden` keeps tables and list rows
+ * aligned with the panel's single, consistent corner radius.
  */
 export function Panel({
   children,
@@ -56,11 +54,11 @@ export function PanelHeader({
   return (
     <div
       className={cx(
-        "flex items-center justify-between border-b border-white/[0.06] px-4 py-2.5",
+        "flex items-center justify-between border-b border-white/[0.06] px-4 py-3",
         className
       )}
     >
-      <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-zinc-500">
+      <div className="font-sans text-sm font-medium text-zinc-300">
         {title}
       </div>
       {right}
@@ -95,11 +93,7 @@ export function Btn({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.14em] transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed",
-        // A soft accent glow gives the primary action presence without a
-        // gradient, which keeps it flat-premium rather than candy-coloured.
-        variant === "accent" &&
-          "shadow-[0_6px_20px_-8px_rgba(var(--color-accent-rgb),0.9)]",
+        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-sans text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed",
         styles,
         className
       )}
@@ -177,10 +171,8 @@ export function EmptyState({
 }
 
 /**
- * Standard page masthead (v1.6). Every page previously repeated the same
- * breadcrumb + h1 markup inline, which drifted. Centralising it means the
- * "premium" title treatment is identical everywhere and only has to be
- * maintained once.
+ * Shared page masthead. Keeping the eyebrow, title, and subtitle scale
+ * consistent here makes page-level typography easier to scan and maintain.
  */
 export function PageHeader({
   eyebrow,
@@ -196,16 +188,12 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
       <div>
-        <div className="font-mono text-[10px] tracking-[0.35em] text-zinc-600">
-          {eyebrow}
-        </div>
-        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-white">
-          <span className="bg-gradient-to-b from-white to-white/70 bg-clip-text text-transparent">
-            {title}
-          </span>
+        <div className="text-xs font-medium text-zinc-500">{eyebrow}</div>
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-white">
+          {title}
         </h1>
         {subtitle && (
-          <p className="mt-2 max-w-2xl font-mono text-[11px] leading-relaxed text-zinc-500">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
             {subtitle}
           </p>
         )}

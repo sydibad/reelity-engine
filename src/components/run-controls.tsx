@@ -111,27 +111,27 @@ export function RunControls({
               )}
             >
               <div className="flex items-start justify-between">
-                <span className="font-mono text-[10px] tracking-[0.3em] text-zinc-600">
-                  {stage.num}
+                <span className="text-xs font-medium text-zinc-500">
+                  Step {stage.num}
                 </span>
                 <span
                   className={cx(
-                    "font-mono text-[10px] uppercase tracking-[0.15em]",
-                    ready ? "text-signal" : "text-zinc-600"
+                    "text-xs font-medium",
+                    ready ? "text-signal" : "text-zinc-500"
                   )}
                 >
-                  {ready ? `${eligible} queued` : `needs ${NEEDS_LABEL[stage.needs]}`}
+                  {ready ? `${eligible} ready` : `Needs ${NEEDS_LABEL[stage.needs]}`}
                 </span>
               </div>
               <div className="mt-3 flex items-center gap-2">
-                <span className="font-display text-sm font-semibold text-white">
+                <span className="font-sans text-[15px] font-semibold text-white">
                   {stage.label}
                 </span>
                 {isRunning && (
                   <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" />
                 )}
               </div>
-              <p className="mt-1 min-h-[30px] font-mono text-[10px] leading-relaxed text-zinc-600">
+              <p className="mt-1 min-h-[42px] text-[13px] leading-relaxed text-zinc-400">
                 {stage.desc}
               </p>
               <Btn
@@ -165,7 +165,7 @@ export function RunControls({
       <div className="border-t border-white/[0.07]">
         {running ? (
           <div className="px-4 py-3">
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em]">
+            <div className="flex items-center justify-between text-xs font-medium">
               <span className="flex items-center gap-2 text-accent">
                 <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" />
                 Running: {running.label}
@@ -181,7 +181,7 @@ export function RunControls({
               <ProgressBar value={running.done} max={running.totalAtStart} />
             </div>
             {lastErrors.length > 0 && (
-              <div className="mt-2 max-h-16 overflow-y-auto font-mono text-[10px] text-danger/80">
+              <div className="mt-2 max-h-16 overflow-y-auto text-xs leading-relaxed text-danger/90">
                 {lastErrors.map((e, i) => (
                   <div key={i}>{e}</div>
                 ))}
@@ -192,7 +192,7 @@ export function RunControls({
           <button
             onClick={() => void startFull()}
             disabled={fullDisabled}
-            className="group flex w-full cursor-pointer items-center justify-center gap-3 px-4 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-accent transition-colors hover:bg-accent/5 disabled:cursor-not-allowed disabled:text-zinc-700"
+            className="group flex w-full cursor-pointer items-center justify-center gap-3 px-4 py-3.5 text-[13px] font-medium text-accent transition-colors hover:bg-accent/5 disabled:cursor-not-allowed disabled:text-zinc-700"
           >
             <Zap className="h-3.5 w-3.5" />
             Run full pipeline — research + write (

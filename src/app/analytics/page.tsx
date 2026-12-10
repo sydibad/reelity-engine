@@ -125,16 +125,16 @@ function KpiCard({
   hint?: string;
 }) {
   return (
-    <div className="glass p-5" title={hint}>
+    <div className="rounded-xl border border-white/[0.08] bg-[linear-gradient(145deg,#1b1c1f,#151618)] p-4" title={hint}>
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[9px] uppercase tracking-[0.28em] text-zinc-500">{label}</span>
-        <span className={accent ? "text-[var(--color-accent)]" : "text-zinc-600"}>{icon}</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-400">{label}</span>
+        <span className={accent ? "text-[var(--color-accent)]" : "text-zinc-500"}>{icon}</span>
       </div>
-      <div className="mt-3 flex items-baseline gap-3">
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span
           className={cx(
-            "tnum font-display text-[36px] font-bold leading-none",
-            accent ? "text-[var(--color-accent)]" : "text-white"
+            "tnum font-display text-[30px] font-semibold leading-none tracking-tight",
+            accent ? "text-[var(--color-accent)]" : "text-zinc-100"
           )}
         >
           {value}
@@ -231,7 +231,6 @@ export default function AnalyticsPage() {
   // Niche bars are absolute against 100%, not scaled to the best performer:
   // a 50% niche must read as half a bar, not a full one.
   const maxNicheSent = Math.max(1, ...niches.map((n) => n.sent));
-  const maxSent = Math.max(1, ...trend.map((d) => d.sent));
 
   const PRESETS = [
     { id: "today", label: "Today" },
@@ -381,59 +380,35 @@ export default function AnalyticsPage() {
             </span>
           </div>
 
-          {/* KPI Cards */}
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <KpiCard
-              label="Sent"
-              value={f.sent}
-              icon={<Send className="h-4 w-4" />}
-              sub={data?.range.label ?? ""}
-            />
-            <KpiCard
-              label="Opened"
-              value={f.opened}
-              rate={f.openRate}
-              icon={<Eye className="h-4 w-4" />}
-              sub="unique · of sends"
-              hint="Counts only unique leads with a recorded open. Scanner/proxy hits are listed separately below."
-            />
-            <KpiCard
-              label="Clicked"
-              value={f.clicked}
-              rate={f.clickRate}
-              icon={<MousePointer2 className="h-4 w-4" />}
-              sub="of sends"
-              hint="Click rate is clicks ÷ sends, matching the funnel stages."
-            />
-            <KpiCard
-              label="Replied"
-              value={f.replied}
-              rate={f.replyRate}
-              icon={<MessageSquare className="h-4 w-4" />}
-              accent
-              sub="genuine · of sends"
-            />
-            <KpiCard
-              label="Bounced"
-              value={f.bounced}
-              rate={f.bounceRate}
-              icon={<AlertCircle className="h-4 w-4" />}
-              sub={
-                f.sent > 0
-                  ? f.bounceRate > (data?.bounce.threshold ?? 3)
-                    ? "⚠ above 3%"
-                    : "healthy"
-                  : "no sends yet"
-              }
-            />
-            <KpiCard
-              label="Unsubscribed"
-              value={f.unsubscribed}
-              rate={f.unsubscribeRate}
-              icon={<ShieldAlert className="h-4 w-4" />}
-              sub="of sends · suppressed"
-            />
-          </div>
+          {/* Primary outcome and supporting rates */}
+          <section className="mt-5 grid gap-3 xl:grid-cols-[1.15fr_1fr]">
+            <div className="relative overflow-hidden rounded-xl border border-white/[0.12] bg-[linear-gradient(135deg,#202226_0%,#17181a_58%,#141516_100%)] p-6">
+              <div className="absolute right-0 top-0 h-36 w-36 rounded-full bg-white/[0.025] blur-3xl" />
+              <div className="relative flex h-full flex-col justify-between gap-7 sm:flex-row sm:items-end">
+                <div>
+                  <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-400">
+                    <MessageSquare className="h-3.5 w-3.5 text-emerald-300" /> Genuine replies
+                  </div>
+                  <div className="mt-4 flex items-baseline gap-3">
+                    <span className="tnum font-display text-5xl font-semibold tracking-tight text-white">{f.replied}</span>
+                    <span className="font-mono text-sm text-emerald-300">{f.replyRate.toFixed(1)}%</span>
+                  </div>
+                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-400">Real responses from your outreach, excluding auto-replies and out-of-office messages.</p>
+                </div>
+                <div className="border-t border-white/[0.09] pt-4 sm:min-w-36 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Emails sent</div>
+                  <div className="tnum mt-2 font-display text-3xl font-semibold text-zinc-100">{f.sent}</div>
+                  <div className="mt-1 text-xs text-zinc-500">in selected period</div>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <KpiCard label="Opened" value={f.opened} rate={f.openRate} icon={<Eye className="h-4 w-4" />} sub="unique · of sends" hint="Counts only unique leads with a recorded open. Scanner/proxy hits are listed separately below." />
+              <KpiCard label="Clicked" value={f.clicked} rate={f.clickRate} icon={<MousePointer2 className="h-4 w-4" />} sub="of sends" hint="Click rate is clicks ÷ sends, matching the funnel stages." />
+              <KpiCard label="Bounced" value={f.bounced} rate={f.bounceRate} icon={<AlertCircle className="h-4 w-4" />} sub={f.sent > 0 ? f.bounceRate > (data?.bounce.threshold ?? 3) ? "Above threshold" : "Within healthy range" : "No sends yet"} />
+              <KpiCard label="Unsubscribed" value={f.unsubscribed} rate={f.unsubscribeRate} icon={<ShieldAlert className="h-4 w-4" />} sub="suppressed from future sends" />
+            </div>
+          </section>
 
           {/* Secondary counters */}
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -497,13 +472,13 @@ export default function AnalyticsPage() {
               }
             />
             <div className="flex items-end gap-1 p-6">
-              <FunnelBar label="Sent" value={f.sent} total={f.sent} color="var(--color-accent)" />
+              <FunnelBar label="Sent" value={f.sent} total={f.sent} color="#aeb4bc" />
               <div className="pb-8 font-mono text-[10px] text-zinc-700">→</div>
-              <FunnelBar label="Opened" value={f.opened} total={f.sent} color="#3b82f6" />
+              <FunnelBar label="Opened" value={f.opened} total={f.sent} color="#858b93" />
               <div className="pb-8 font-mono text-[10px] text-zinc-700">→</div>
-              <FunnelBar label="Clicked" value={f.clicked} total={f.sent} color="#06b6d4" />
+              <FunnelBar label="Clicked" value={f.clicked} total={f.sent} color="#c6cbd1" />
               <div className="pb-8 font-mono text-[10px] text-zinc-700">→</div>
-              <FunnelBar label="Replied" value={f.replied} total={f.sent} color="#a3e635" />
+              <FunnelBar label="Replied" value={f.replied} total={f.sent} color="#6ee7b7" />
             </div>
           </Panel>
 
@@ -724,7 +699,7 @@ export default function AnalyticsPage() {
             {/* Daily Trend */}
             <Panel className="xl:col-span-2">
               <PanelHeader
-                title="Daily sending trend"
+                title="Outreach over time"
                 right={<TrendingUp className="h-3.5 w-3.5 text-zinc-600" />}
               />
               <div className="p-4">
@@ -733,50 +708,36 @@ export default function AnalyticsPage() {
                     No sending data in this range.
                   </div>
                 )}
-                <div className="flex items-end gap-[2px]" style={{ height: "120px" }}>
-                  {trend.map((d) => {
-                    const h = Math.max(2, (d.sent / maxSent) * 100);
-                    const rh = d.sent > 0 ? Math.max(0, (d.replied / d.sent) * h) : 0;
-                    return (
-                      <div
-                        key={d.day}
-                        className="group relative h-full flex-1"
-                        title={`${d.day}: ${d.sent} sent, ${d.replied} replied, ${d.bounced} bounced, ${d.possibleOpens} possible opens`}
-                      >
-                        <div
-                          className="absolute bottom-0 left-0 right-0 rounded-t-md bg-white/[0.06] transition-all"
-                          style={{ height: `${h}%` }}
-                        />
-                        <div
-                          className="absolute bottom-0 left-0 right-0 rounded-t-md transition-all"
-                          style={{
-                            height: `${rh}%`,
-                            background: "var(--color-accent)",
-                            boxShadow: "0 0 14px -4px rgba(var(--color-accent-rgb), 0.8)",
-                          }}
-                        />
+                {trend.length > 0 && (() => {
+                  const W = 840, H = 250, left = 42, right = 14, top = 18, bottom = 30;
+                  const plotW = W - left - right, plotH = H - top - bottom;
+                  const ceiling = Math.max(1, ...trend.map((d) => d.sent));
+                  const x = (i: number) => left + (trend.length < 2 ? plotW / 2 : (i / (trend.length - 1)) * plotW);
+                  const y = (v: number) => top + plotH - (v / ceiling) * plotH;
+                  const sentPoints = trend.map((d, i) => `${x(i)},${y(d.sent)}`).join(" ");
+                  const replyPoints = trend.map((d, i) => `${x(i)},${y(d.replied)}`).join(" ");
+                  const area = `${left},${top + plotH} ${sentPoints} ${x(trend.length - 1)},${top + plotH}`;
+                  const ticks = [0, 1, 2, 3].map((i) => Math.round((ceiling * i) / 3));
+                  return <div className="mt-2 overflow-hidden">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-4 font-mono text-[10px] text-zinc-400">
+                        <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-zinc-300" /> Sent</span>
+                        <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-emerald-300" /> Genuine replies</span>
                       </div>
-                    );
-                  })}
-                </div>
-                {trend.length > 0 && (
-                  <div className="mt-2 flex justify-between font-mono text-[8px] text-zinc-700">
-                    <span>{trend[0]?.day}</span>
-                    <span className="flex items-center gap-3">
-                      <span className="flex items-center gap-1">
-                        <span className="inline-block h-1.5 w-1.5 bg-zinc-800" /> sent
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span
-                          className="inline-block h-1.5 w-1.5"
-                          style={{ background: "var(--color-accent)" }}
-                        />{" "}
-                        replied
-                      </span>
-                    </span>
-                    <span>{trend[trend.length - 1]?.day}</span>
-                  </div>
-                )}
+                      <span className="font-mono text-[9px] text-zinc-600">Daily volume</span>
+                    </div>
+                    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily email sends and genuine replies" className="h-[220px] w-full overflow-visible sm:h-[260px]">
+                      <defs><linearGradient id="sent-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d1d5db" stopOpacity=".13"/><stop offset="100%" stopColor="#d1d5db" stopOpacity="0"/></linearGradient></defs>
+                      {ticks.map((tick, i) => <g key={i}><line x1={left} x2={W-right} y1={y(tick)} y2={y(tick)} stroke="#ffffff" strokeOpacity=".08" strokeDasharray="3 6"/><text x={left-9} y={y(tick)+4} textAnchor="end" fill="#73777f" fontSize="10" fontFamily="monospace">{tick}</text></g>)}
+                      <polygon points={area} fill="url(#sent-fill)" />
+                      <polyline points={sentPoints} fill="none" stroke="#c9cdd2" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                      <polyline points={replyPoints} fill="none" stroke="#6ee7b7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                      {trend.map((d, i) => <circle key={d.day} cx={x(i)} cy={y(d.replied)} r="3" fill="#111214" stroke="#6ee7b7" strokeWidth="1.5"><title>{d.day}: {d.sent} sent, {d.replied} replied</title></circle>)}
+                      {[0, Math.floor((trend.length - 1) / 2), trend.length - 1].filter((n, i, arr) => arr.indexOf(n) === i).map((i) => <text key={i} x={x(i)} y={H-6} textAnchor={i === 0 ? "start" : i === trend.length-1 ? "end" : "middle"} fill="#73777f" fontSize="10" fontFamily="monospace">{trend[i].day.slice(5)}</text>)}
+                    </svg>
+                  </div>;
+                })()}
+                {trend.length === 0 && <div className="grid h-56 place-items-center rounded-lg border border-dashed border-white/[0.08] text-center font-mono text-[10px] text-zinc-600">No sending data in this range.</div>}
                 {trend.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
                     <div className="flex items-baseline gap-2">
