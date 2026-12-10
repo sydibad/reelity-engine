@@ -87,16 +87,12 @@ function SignInForm() {
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300/30 to-transparent" />
         <BrandLockup size="signIn" className="relative items-start" priority />
 
-        <div className="relative max-w-md pb-10">
-          <div className="mb-5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-zinc-500">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime-400" />
-            Private team workspace
-          </div>
-          <h2 className="max-w-sm text-[2.65rem] font-semibold leading-[1.08] tracking-[-0.045em] text-white xl:text-5xl">
-            Your outreach,<br />in focus.
+        <div className="relative max-w-lg pb-10">
+          <h2 className="max-w-lg text-[3.5rem] font-semibold leading-[1.02] tracking-[-0.055em] text-white xl:text-[5.25rem]">
+            Outreach,<br />in focus.
           </h2>
-          <p className="mt-5 max-w-sm text-[15px] leading-7 text-zinc-400">
-            Research, review, and send from one considered workspace.
+          <p className="mt-7 max-w-lg text-lg leading-8 text-zinc-300 xl:text-[1.2rem]">
+            A full-fledged email marketing engine for the team: research prospects, build campaigns, automate follow-ups, and see what converts—all in one workspace.
           </p>
         </div>
 
@@ -114,8 +110,7 @@ function SignInForm() {
 
         <div className="signin-card w-full max-w-[430px] border border-white/[0.09] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-9">
           <div className="mb-7 border-b border-white/[0.08] pb-6">
-            <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-lime-300">Account access</p>
-            <h1 className="mt-3 text-[1.85rem] font-semibold tracking-[-0.04em] text-white sm:text-3xl">Welcome back</h1>
+            <h1 className="text-[1.85rem] font-semibold tracking-[-0.04em] text-white sm:text-3xl">Welcome back</h1>
             <p className="mt-2 text-sm leading-6 text-zinc-400">Sign in to continue to your Reelity workspace.</p>
           </div>
 
@@ -196,7 +191,6 @@ function SignInForm() {
           )}
         </div>
 
-        <p className="mt-6 font-mono text-[9px] uppercase tracking-[0.16em] text-zinc-700 lg:hidden">Private team workspace</p>
       </section>
     </main>
   );
