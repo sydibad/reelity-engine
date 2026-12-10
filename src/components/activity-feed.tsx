@@ -16,7 +16,13 @@ function fmtTime(iso: string) {
   return d.toLocaleTimeString("en-US", { hour12: false });
 }
 
-export function ActivityFeed({ height = "h-[380px]" }: { height?: string }) {
+export function ActivityFeed({
+  height = "h-[380px]",
+  className = "",
+}: {
+  height?: string;
+  className?: string;
+}) {
   const [items, setItems] = useState<ActivityItem[]>([]);
   const lastIdRef = useRef(0);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -66,24 +72,22 @@ export function ActivityFeed({ height = "h-[380px]" }: { height?: string }) {
   }, [items.length]);
 
   return (
-    <div ref={boxRef} className={`${height} dotgrid overflow-y-auto px-4 py-3 font-mono text-[11px]`}>
+    <div ref={boxRef} className={`${height} ${className} overflow-y-auto px-4 py-3 font-mono text-[11px]`}>
       {items.length === 0 && (
         <div className="flex h-full items-center justify-center text-zinc-700">
           Waiting for activity — import leads and run the pipeline.
         </div>
       )}
       {items.map((item) => (
-        <div key={item.id} className="animate-log-in flex items-start gap-2.5 py-[3px] leading-relaxed">
+        <div key={item.id} className="activity-row animate-log-in">
           <span className="tnum shrink-0 text-zinc-700">{fmtTime(item.createdAt)}</span>
           <span
             className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ background: LEVEL_COLOR[item.level] ?? LEVEL_COLOR.info }}
           />
-          {item.stage && (
-            <span className="shrink-0 border border-white/[0.12] px-1 text-[9px] uppercase tracking-[0.1em] text-zinc-600">
-              {item.stage}
-            </span>
-          )}
+          <span className="min-w-0 shrink-0 text-[10px] text-zinc-500">
+            {item.stage ?? ""}
+          </span>
           <span
             className="break-words"
             style={{

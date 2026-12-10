@@ -331,3 +331,126 @@ input[type="number"]::-webkit-inner-spin-button {
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+
+/* Command Center — Unslop direction: quiet research desk, coral as the single
+   brand accent, with live pipeline and outreach data carrying the visual weight. */
+body:has(.command-center-page) {
+  background: #141415;
+}
+
+body:has(.command-center-page) .ambient-aurora,
+body:has(.command-center-page) .ambient-vignette,
+body:has(.command-center-page) .noise-overlay {
+  display: none;
+}
+
+body:has(.command-center-page) aside {
+  background: #0f0f10;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body:has(.command-center-page) aside .font-mono {
+  letter-spacing: 0;
+}
+
+body:has(.command-center-page) aside nav a {
+  min-height: 36px;
+  padding-block: 8px;
+  transition-property: color, background-color, border-color;
+}
+
+.command-center-page .glass {
+  background: #19191b;
+  border-color: rgba(237, 237, 237, 0.08);
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.command-center-page .glass::before,
+.command-center-page .glass-sheen::after {
+  display: none;
+}
+
+.command-center-page .glass-2 {
+  background: #232325;
+  border-color: rgba(237, 237, 237, 0.08);
+  border-radius: 8px;
+}
+
+.command-center-page .glass-hover {
+  transition-property: background-color, border-color;
+}
+
+.command-center-page .glass-hover:hover {
+  background: #232325;
+  border-color: rgba(237, 237, 237, 0.12);
+}
+
+.command-center-page .dashboard-stat {
+  border: 1px solid rgba(237, 237, 237, 0.08);
+  border-radius: 12px;
+  background: #19191b;
+}
+
+.command-center-page .dashboard-stat:first-child {
+  background: #1c1c1e;
+}
+
+.command-center-page .dashboard-stat-label {
+  color: #a1a1a6;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.command-center-page .dashboard-panel-header > div:first-child {
+  color: #a1a1a6;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.command-center-page .dashboard-outcome-primary {
+  border-radius: 12px;
+}
+
+.command-center-page .dashboard-outcome-row {
+  min-width: 0;
+}
+
+.command-center-page button:not([aria-pressed]) {
+  border-radius: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition-property: color, background-color, border-color, opacity;
+  box-shadow: none;
+}
+
+.command-center-page button.bg-accent {
+  color: #171717;
+}
+
+.command-center-page .command-activity-feed {
+  background-image: none;
+  font-size: 12px;
+}
+
+.command-center-page .activity-row {
+  display: grid;
+  grid-template-columns: 64px 8px 64px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-block: 4px;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .command-center-page .activity-row {
+    grid-template-columns: 56px 8px 56px minmax(0, 1fr);
+    gap: 6px;
+  }
+}
