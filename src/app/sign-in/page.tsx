@@ -4,6 +4,7 @@ import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandLockup } from "@/components/brand-lockup";
+import { ReelityMistBackground } from "@/components/reelity-mist-background";
 
 export default function SignInPage() {
   return (
@@ -106,6 +107,7 @@ function SignInForm() {
       </aside>
 
       <section className="signin-right-panel flex min-w-0 flex-1 flex-col items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
+        <ReelityMistBackground />
         <div className="mb-8 lg:hidden">
           <BrandLockup size="signIn" priority />
         </div>
