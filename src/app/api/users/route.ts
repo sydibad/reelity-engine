@@ -15,12 +15,14 @@ async function currentAdmin(request: Request) {
 
 async function sendInvitationEmails(request: Request, email: string) {
   const baseURL = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
+  // Do not forward the administrator's session cookie to these internal
+  // Better Auth calls: sendVerificationEmail rejects a target email that does
+  // not match the current session user. Authorization was checked by this
+  // route before reaching this helper.
   await auth.api.sendVerificationEmail({
-    headers: request.headers,
     body: { email, callbackURL: `${baseURL}/sign-in` },
   });
   await auth.api.requestPasswordReset({
-    headers: request.headers,
     body: { email, redirectTo: `${baseURL}/sign-in` },
   });
 }
