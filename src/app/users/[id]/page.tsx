@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Clock3, KeyRound, LoaderCircle, Save, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, Clock3, KeyRound, LoaderCircle, Save, ShieldCheck, Tag, UserRound, X } from "lucide-react";
 import { ACCESS_PERMISSION_DEFINITIONS, type AccessPermission } from "@/lib/access-control";
 
 type UserRecord = {
@@ -32,6 +32,8 @@ export default function UserDetailPage() {
   const userId = params.id;
   const [user, setUser] = useState<UserRecord | null>(null);
   const [permissions, setPermissions] = useState<AccessPermission[]>([]);
+  const [designations, setDesignations] = useState<string[]>([]);
+  const [designationInput, setDesignationInput] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +49,10 @@ export default function UserDetailPage() {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data?.error || "Unable to load user");
     setUser(data.user);
-    if (!before) setPermissions(data.permissions ?? []);
+    if (!before) {
+      setPermissions(data.permissions ?? []);
+      setDesignations(data.designations ?? []);
+    }
     setHistory((current) => before ? [...current, ...(data.history ?? [])] : data.history ?? []);
     setNextBefore(data.nextBefore ?? null);
   }, [userId]);
@@ -87,6 +92,40 @@ export default function UserDetailPage() {
       }
       return [...new Set([...current, permission, ...(prerequisites[permission] ?? [])])];
     });
+  }
+
+  function addDesignation(value = designationInput) {
+    const label = value.trim().replace(/\s+/g, " ");
+    if (!label) return;
+    if (label.length > 40 || designations.length >= 20 || designations.some((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      setError(label.length > 40 ? "Each designation must be 40 characters or fewer." : designations.length >= 20 ? "A user can have up to 20 designations." : "That designation is already assigned.");
+      return;
+    }
+    setError("");
+    setDesignations((current) => [...current, label]);
+    setDesignationInput("");
+  }
+
+  async function saveDesignations() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/users/${encodeURIComponent(userId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ designations }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "Unable to save designations");
+      setDesignations(data.designations);
+      setNotice("User designations saved.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save designations");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function savePermissions() {
@@ -181,7 +220,33 @@ export default function UserDetailPage() {
       {error && user && <p role="alert" className="mt-4 border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-200">{error}</p>}
       {notice && <p role="status" className="mt-4 border border-lime-400/20 bg-lime-400/[0.05] p-3 text-sm text-lime-100">{notice}</p>}
 
-      {user && <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.9fr)]">
+      {user && <section className="mt-6 border border-white/10 bg-white/[0.02]">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-white"><Tag className="h-4 w-4 text-lime-300" /> Designation tags</h2>
+            <p className="mt-1 text-xs text-zinc-500">Add job titles, positions, or team roles. These labels don’t change account access.</p>
+          </div>
+          <button type="button" onClick={saveDesignations} disabled={busy} className="inline-flex h-9 items-center gap-2 border border-white/10 px-3 text-xs text-zinc-200 transition-colors hover:bg-white/[0.05] disabled:opacity-40">
+            {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save tags
+          </button>
+        </header>
+        <div className="p-5">
+          <div className="flex flex-wrap gap-2">
+            {designations.map((designation) => <span key={designation} className="inline-flex items-center gap-2 border border-lime-300/20 bg-lime-300/[0.06] px-2.5 py-1.5 text-xs text-lime-100">
+              {designation}
+              <button type="button" aria-label={`Remove ${designation}`} onClick={() => setDesignations((current) => current.filter((item) => item !== designation))} className="text-lime-100/60 transition-colors hover:text-white"><X className="h-3 w-3" /></button>
+            </span>)}
+            {designations.length === 0 && <span className="text-xs text-zinc-600">No designation tags assigned.</span>}
+          </div>
+          <form className="mt-4 flex max-w-xl gap-2" onSubmit={(event) => { event.preventDefault(); addDesignation(); }}>
+            <input aria-label="New designation tag" value={designationInput} maxLength={40} onChange={(event) => setDesignationInput(event.target.value)} placeholder="e.g. Outreach Lead, Designer, Sales" className="h-10 min-w-0 flex-1 border border-white/10 bg-[#0f1012] px-3 text-sm text-white placeholder:text-zinc-600" />
+            <button type="submit" disabled={!designationInput.trim() || busy} className="h-10 border border-white/10 px-4 text-xs text-zinc-200 transition-colors hover:bg-white/[0.05] disabled:opacity-40">Add tag</button>
+          </form>
+          <p className="mt-2 text-[10px] text-zinc-600">Up to 20 tags per user, 40 characters each.</p>
+        </div>
+      </section>}
+
+      {user && <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.9fr)]">
         <section className="border border-white/10 bg-white/[0.02]">
           <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
             <div>

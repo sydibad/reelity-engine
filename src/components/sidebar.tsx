@@ -272,7 +272,7 @@ export function Sidebar() {
               <StatusDot ok={integ?.llmReady} />
               <Sparkles className="h-3 w-3 text-zinc-600" />
               <span className={integ?.llmReady ? "text-zinc-400" : ""}>
-                {integ?.llmProvider === "local" ? "Local AI" : "Gemini"}
+                {integ?.llmProvider === "local" ? "Self-hosted AI" : "Gemini"}
               </span>
             </div>
             <div className="flex items-center gap-2.5">
@@ -300,7 +300,7 @@ export function Sidebar() {
           <button onClick={signOut} className="mt-2 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-zinc-600 hover:text-white">
             <LogOut className="h-3 w-3" /> Sign out
           </button>
-          <div className="mt-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">LOCAL · v1.7</div>
+          <div className="mt-3 font-mono text-[9px] tracking-[0.25em] text-zinc-700">WORKSPACE · v1.7</div>
         </div>
       </aside>
     </>

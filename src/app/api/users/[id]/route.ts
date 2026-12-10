@@ -4,6 +4,7 @@ import { authUser, userAuditLog } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { ACCESS_PERMISSION_DEFINITIONS, normalizePermissions } from "@/lib/access-control";
 import { getUserPermissions, saveUserPermissions } from "@/lib/user-permissions";
+import { getUserDesignations, saveUserDesignations } from "@/lib/user-designations";
 import { logActivity } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export async function GET(request: Request, ctx: Ctx) {
     return Response.json({
       user,
       permissions: await getUserPermissions(user.id, user.role),
+      designations: await getUserDesignations(user.id),
       history: items.map((item) => ({ ...item, actor: item.actorId ? actorById.get(item.actorId) ?? null : null })),
       nextBefore: hasMore ? items[items.length - 1]?.id ?? null : null,
     });
@@ -64,15 +66,31 @@ export async function PATCH(request: Request, ctx: Ctx) {
     const session = await currentAdmin(request);
     if (!session) return Response.json({ error: "Administrator access required" }, { status: 403 });
     const { id } = await ctx.params;
-    const body = await request.json().catch(() => null) as { permissions?: unknown } | null;
-    if (!Array.isArray(body?.permissions)) return Response.json({ error: "Provide a permissions list" }, { status: 400 });
+    const body = await request.json().catch(() => null) as { permissions?: unknown; designations?: unknown } | null;
+    if (!body || (body.permissions === undefined && body.designations === undefined)) {
+      return Response.json({ error: "Provide permissions or designations to update" }, { status: 400 });
+    }
+    const [user] = await db.select({ email: authUser.email, role: authUser.role }).from(authUser).where(eq(authUser.id, id)).limit(1);
+    if (!user) return Response.json({ error: "User not found" }, { status: 404 });
+
+    if (body.designations !== undefined) {
+      const designations = await saveUserDesignations(id, session.user.id, body.designations);
+      await logActivity(`Updated designations for ${user.email}`, {
+        actorId: session.user.id,
+        targetUserId: id,
+        level: "info",
+        stage: "users",
+        details: { designations },
+      });
+      return Response.json({ ok: true, designations });
+    }
+
+    if (!Array.isArray(body.permissions)) return Response.json({ error: "Provide a permissions list" }, { status: 400 });
     const allowed = new Set<string>(ACCESS_PERMISSION_DEFINITIONS.map(({ key }) => key));
     if (body.permissions.some((permission) => typeof permission !== "string" || !allowed.has(permission))) {
       return Response.json({ error: "The permission list contains an unsupported permission" }, { status: 400 });
     }
     const permissions = await saveUserPermissions(id, session.user.id, normalizePermissions(body.permissions));
-    const [user] = await db.select({ email: authUser.email, role: authUser.role }).from(authUser).where(eq(authUser.id, id)).limit(1);
-    if (!user) return Response.json({ error: "User not found" }, { status: 404 });
     await logActivity(`Updated access permissions for ${user.email}`, {
       actorId: session.user.id,
       targetUserId: id,
@@ -82,9 +100,9 @@ export async function PATCH(request: Request, ctx: Ctx) {
     });
     return Response.json({ ok: true, permissions });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to save permissions";
-    const status = message === "User not found" ? 404 : message.includes("Administrator accounts") ? 409 : 500;
-    if (status === 500) console.error("Unable to save user permissions", error);
-    return Response.json({ error: status === 500 ? "Unable to save permissions" : message }, { status });
+    const message = error instanceof Error ? error.message : "Unable to update user";
+    const status = message === "User not found" ? 404 : message.includes("Administrator accounts") ? 409 : message.startsWith("Provide ") || message.startsWith("Use no more") || message.startsWith("Each designation") || message.startsWith("Designations ") ? 400 : 500;
+    if (status === 500) console.error("Unable to update user", error);
+    return Response.json({ error: status === 500 ? "Unable to update user" : message }, { status });
   }
 }

@@ -622,7 +622,7 @@ export default function SettingsPage() {
                   (form.LLM_PROVIDER ?? "gemini") === "local" ? "text-accent" : "text-signal"
                 )}
               >
-                {(form.LLM_PROVIDER ?? "gemini") === "local" ? "Local · no quotas" : "Gemini cloud"}
+                {(form.LLM_PROVIDER ?? "gemini") === "local" ? "Self-hosted · no quotas" : "Gemini cloud"}
               </span>
             }
           />
@@ -631,7 +631,7 @@ export default function SettingsPage() {
               {(
                 [
                   ["gemini", "Gemini (cloud)"],
-                  ["local", "Local model"],
+                  ["local", "Self-hosted model"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -668,7 +668,7 @@ export default function SettingsPage() {
               </>
             ) : (
               <>
-                {field("Base URL", K.localBase, { hint: "LM Studio http://localhost:1234/v1" })}
+                {field("Model server URL", K.localBase, { hint: "LM Studio or Ollama, for example http://localhost:1234/v1" })}
                 {field("Model name", K.localModel)}
                 {field("API key (optional)", "LOCAL_LLM_API_KEY")}
                 <div className="mt-3">
@@ -821,7 +821,7 @@ export default function SettingsPage() {
               One sender per line, either{" "}
               <span className="text-zinc-300">Reelity &lt;hello@reelity.io&gt;</span> or a bare address.
               Use the display name before the address to choose an alias name; bare addresses use the
-              local part, and the primary account keeps its Gmail profile name. Add each address to
+              username part, and the primary account keeps its Gmail profile name. Add each address to
               the connected Gmail account under Settings → Accounts and Import →{" "}
               <span className="text-zinc-300">Send mail as</span> and verify it first; POP alone only
               retrieves incoming mail. Prefix a line with <span className="text-zinc-300">-</span> to
@@ -1068,7 +1068,7 @@ export default function SettingsPage() {
             <div className="flex items-start gap-3 glass-2 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-zinc-500">
               <span>
                 Deploy the Cloudflare Worker from the <span className="text-zinc-300">worker/</span>{" "}
-                directory. Events are synced into your local database every minute.
+                directory. Events are synced into your database every minute.
               </span>
             </div>
             {field("Tracking domain", K.trackDomain, {

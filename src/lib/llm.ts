@@ -6,7 +6,7 @@
 //                  LM Studio   http://localhost:1234/v1
 //                  Ollama      http://localhost:11434/v1
 //                  koboldcpp   http://localhost:5001/v1
-//                No quotas, no rate limits, no per-request cost. Local models
+//                No quotas, no rate limits, no per-request cost. Self-hosted models
 //                are smaller, so each prospect is sent on its own and JSON is
 //                parsed defensively rather than schema-enforced.
 
@@ -103,7 +103,7 @@ export function extractJsonObject(text: string): unknown | null {
 function describeLocalError(e: unknown, cfg: LLMConfig): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/aborted|timed? out|timeout/i.test(msg)) {
-    return `The local model took longer than ${Math.round(
+    return `The self-hosted model took longer than ${Math.round(
       LOCAL_TIMEOUT_MS / 1000
     )}s. Use a smaller model (7-8B), reduce context, or enable GPU offload.`;
   }
@@ -114,8 +114,8 @@ function describeLocalError(e: unknown, cfg: LLMConfig): string {
 }
 
 async function localChat(cfg: LLMConfig, prompt: string): Promise<string> {
-  if (!cfg.localBaseUrl) throw new Error("Local model base URL is not configured.");
-  if (!cfg.localModel) throw new Error("Local model name is not configured.");
+  if (!cfg.localBaseUrl) throw new Error("Self-hosted model base URL is not configured.");
+  if (!cfg.localModel) throw new Error("Self-hosted model name is not configured.");
 
   // Small models (7-8B) forget system prompts if the user prompt is long.
   // Reinforcing the exact JSON schema AND "always write the email" at the very
@@ -154,7 +154,7 @@ async function localChat(cfg: LLMConfig, prompt: string): Promise<string> {
     keep_alive: 0,
   };
 
-  let lastError = "Local model request failed";
+  let lastError = "Self-hosted model request failed";
   // Attempt 1 asks for JSON mode (LM Studio + Ollama support it). Attempt 2
   // retries without it — koboldcpp and older servers reject the field.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -190,14 +190,14 @@ async function localChat(cfg: LLMConfig, prompt: string): Promise<string> {
       if (res.status === 400 && /response_format/i.test(text) && attempt === 0) {
         continue; // retry without JSON mode
       }
-      lastError = `Local server returned HTTP ${res.status}: ${text.slice(0, 180)}`;
+      lastError = `Model server returned HTTP ${res.status}: ${text.slice(0, 180)}`;
       continue;
     }
 
     const data = await res.json().catch(() => null);
     const content: unknown = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || !content.trim()) {
-      lastError = "Local model returned an empty response";
+      lastError = "Self-hosted model returned an empty response";
       continue;
     }
     return content;
@@ -233,11 +233,11 @@ export async function analyzeOne(cfg: LLMConfig, prompt: string): Promise<Gemini
     const parsed = extractJsonObject(text);
     if (!parsed) {
       throw new Error(
-        "Local model returned malformed JSON — try an instruct-tuned model (Llama 3.1 8B Instruct, Mistral 7B Instruct) or lower the temperature."
+        "Self-hosted model returned malformed JSON — try an instruct-tuned model (Llama 3.1 8B Instruct, Mistral 7B Instruct) or lower the temperature."
       );
     }
     const result = normalizeAnalysis(parsed);
-    // Local models are told "qualified is ALWAYS true". If a small model still
+    // Self-hosted models are told "qualified is ALWAYS true". If a small model still
     // outputs false, override it — these leads are pre-qualified by the scraper.
     // The model's job is finding the angle and writing the email, not gatekeeping.
     result.qualified = true;
@@ -279,7 +279,7 @@ export async function classifyPodcastRoutes(
     return classifyPodcastRoutesGemini({ apiKey: cfg.geminiApiKey, model: cfg.geminiModel, briefs });
   }
 
-  if (!cfg.localBaseUrl || !cfg.localModel) throw new Error("Local model is not configured.");
+  if (!cfg.localBaseUrl || !cfg.localModel) throw new Error("Self-hosted model is not configured.");
   const decisions: PodcastRouteDecision[] = [];
   for (let index = 0; index < briefs.length; index++) {
     if (index > 0 && localGapMs > 0) await new Promise((resolve) => setTimeout(resolve, localGapMs));
@@ -314,11 +314,11 @@ export async function classifyPodcastRoutes(
       });
       if (!(attempt === 0 && response.status === 400)) break;
     }
-    if (!response?.ok) throw new Error(`Local routing classifier returned HTTP ${response?.status ?? "no response"}`);
+    if (!response?.ok) throw new Error(`Self-hosted routing classifier returned HTTP ${response?.status ?? "no response"}`);
     const body = await response.json().catch(() => null);
     const text = body?.choices?.[0]?.message?.content;
     const raw = typeof text === "string" ? extractJsonObject(text) as Record<string, unknown> | null : null;
-    if (!raw || typeof raw.podcast !== "boolean") throw new Error("Local routing classifier returned invalid JSON");
+    if (!raw || typeof raw.podcast !== "boolean") throw new Error("Self-hosted routing classifier returned invalid JSON");
     const confidence = Number(raw.confidence);
     const normalizedConfidence = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
     const reason = String(raw.reason ?? "Unclear podcast evidence; using standard routing.").slice(0, 260);

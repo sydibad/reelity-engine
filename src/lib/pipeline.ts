@@ -634,12 +634,12 @@ export async function runGenerate(opts: {
   const llm = await getLLMConfig();
   if (llm.provider === "gemini" && !llm.geminiApiKey) {
     throw new Error(
-      "GEMINI_API_KEY is not configured — add it in Connections, or switch the personalization engine to a local model."
+      "GEMINI_API_KEY is not configured — add it in Connections, or switch the personalization engine to a self-hosted model."
     );
   }
   if (llm.provider === "local" && (!llm.localBaseUrl || !llm.localModel)) {
     throw new Error(
-      "Local model is selected but the base URL or model name is missing — configure it in Connections."
+      "Self-hosted model is selected but the server URL or model name is missing — configure it in Connections."
     );
   }
   const template = (await getSetting(SETTING_KEYS.promptTemplate)) || DEFAULT_PROMPT_TEMPLATE;

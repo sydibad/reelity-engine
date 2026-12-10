@@ -81,7 +81,7 @@ export function Btn({
 }: BtnProps) {
   const styles = {
     accent:
-      "bg-accent text-white border border-white/10 hover:bg-[#ff6040] disabled:bg-panel3 disabled:text-zinc-600 disabled:border-line",
+      "bg-accent text-white border border-white/10 hover:bg-[#e1e4e8] disabled:bg-panel3 disabled:text-zinc-600 disabled:border-line",
     lime: "bg-signal text-void border border-white/10 hover:bg-[#b8f35a] disabled:bg-panel3 disabled:text-zinc-600 disabled:border-line",
     ghost:
       "bg-white/[0.04] text-zinc-300 border border-white/10 hover:bg-white/[0.08] hover:border-white/20 hover:text-white disabled:bg-transparent disabled:text-zinc-700 disabled:border-line",

@@ -1,6 +1,6 @@
-# Reelity Outbound OS — Local Setup
+# Reelity Outbound OS — Setup
 
-Your local command center for YouTube cold outreach: video URL → research (YouTube Data API) → qualification + personalized copy (Gemini) → Gmail drafts/sends. No Zapier, no Make, no Clay — just your machine.
+Your team command center for YouTube outreach: video URL → research (YouTube Data API) → qualification + personalized copy (Gemini) → Gmail drafts/sends. No Zapier, no Make, no Clay — connect your tools and get started.
 
 ---
 
@@ -134,7 +134,7 @@ Lead generator → Import URLs → Run "Full pipeline" → fill CAPTCHA-gated em
 
 ## 6. Bonus: pipe your lead generator straight in
 
-Since both run locally, skip copy-paste entirely — your Python lead generator can push leads directly into the local API:
+When both processes run on the same machine, skip copy-paste entirely — your Python lead generator can push leads directly into the app API:
 
 ```python
 import requests
@@ -161,7 +161,7 @@ Docker Desktop's internal VM disk is corrupted — not your command. Fix in orde
 
 ## Notes
 
-- All data lives in your local Postgres (`leads`, `lead_videos`, `settings`, `activity_log` tables). Delete `app_db` to factory-reset.
+- All data lives in your configured PostgreSQL database (`leads`, `lead_videos`, `settings`, `activity_log` tables). Delete `app_db` to factory-reset.
 - Keep the terminal window open while using it, or run it in the background — Windows: a `.bat` with `cd C:\path\to\project && npm start`; Mac/Linux: `nohup npm start &` or pm2.
 - The app never attempts YouTube's CAPTCHA email gate — those leads land in the amber "Needs email" queue for you to fill manually.
 - Never commit `.env` or share your Settings page secrets.

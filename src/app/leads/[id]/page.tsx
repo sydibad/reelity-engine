@@ -381,130 +381,6 @@ export default function LeadDetailPage() {
         </div>
       )}
 
-      {/* Tags + outcome strip */}
-      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Panel>
-          <PanelHeader
-            title="Tags"
-            right={<Tags className="h-3.5 w-3.5 text-zinc-600" />}
-          />
-          <div className="p-4">
-            <div className="flex flex-wrap gap-2">
-              {tags.length === 0 && (
-                <span className="font-mono text-[10px] text-zinc-600">
-                  No tags yet — add “Email not found”, “Price sent”, anything you need.
-                </span>
-              )}
-              {tags.map((t) => (
-                <span
-                  key={t}
-                  style={tagChipStyle(t, tagColors)}
-                  className="flex items-center gap-2 border px-2 py-0.5 font-mono text-[10px]"
-                >
-                  {t}
-                  <button
-                    className="cursor-pointer text-zinc-600 hover:text-danger"
-                    onClick={async () => {
-                      const next = tags.filter((x) => x !== t);
-                      setTags(next);
-                      await patch({ tags: next });
-                    }}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              <input
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyDown={async (e) => {
-                  if (e.key !== "Enter" || !newTag.trim()) return;
-                  const tag = newTag.trim();
-                  const next = [...new Set([...tags, tag])];
-                  setTags(next);
-                  setNewTag("");
-                  await patch({ tags: next });
-                }}
-                placeholder="Add a tag and press Enter"
-                className="flex-1 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
-              />
-              <Btn
-                onClick={async () => {
-                  if (!newTag.trim()) return;
-                  const tag = newTag.trim();
-                  const next = [...new Set([...tags, tag])];
-                  setTags(next);
-                  setNewTag("");
-                  await patch({ tags: next });
-                }}
-                disabled={!newTag.trim()}
-              >
-                <Plus className="h-3.5 w-3.5" /> Add
-              </Btn>
-            </div>
-
-            {tagVocab.length > 0 && (
-              <div className="mt-3">
-                <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
-                  Your tag vocabulary
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {tagVocab
-                    .filter((t) => !tags.includes(t))
-                    .map((t) => (
-                      <button
-                        key={t}
-                        onClick={async () => {
-                          const next = [...tags, t];
-                          setTags(next);
-                          await patch({ tags: next });
-                        }}
-                        style={tagChipStyle(t, tagColors)}
-                        className="cursor-pointer border px-2 py-0.5 font-mono text-[10px] opacity-70 transition-opacity hover:opacity-100"
-                      >
-                        + {t}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHeader
-            title="Outcome & tracking"
-            right={
-              suppressed ? (
-                <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.15em] text-danger">
-                  <ShieldAlert className="h-3 w-3" /> Suppressed
-                </span>
-              ) : undefined
-            }
-          />
-          <div className="grid grid-cols-2 gap-3 p-4">
-            <Metric label="Variant" value={lead.variantId ?? "—"} hint="fixed at generation" />
-            <Metric label="Follow-ups" value={String(lead.followupCount ?? 0)} hint={lead.lastFollowupAt ? timeAgo(lead.lastFollowupAt) : "none sent"} />
-            <Metric label="Opened" value={lead.openedAt ? timeAgo(lead.openedAt) : "no open recorded"} hint="image blocking can hide opens" />
-            <Metric label="Clicked" value={lead.clickedAt ? timeAgo(lead.clickedAt) : "—"} />
-            <Metric
-              label="Replied"
-              value={lead.repliedAt ? timeAgo(lead.repliedAt) : "—"}
-              hint={lead.replyType ? lead.replyType.replace("_", " ") : undefined}
-            />
-            <Metric
-              label="Bounce"
-              value={lead.bouncedAt ? `${lead.bounceType ?? "bounce"} · ${timeAgo(lead.bouncedAt)}` : "—"}
-            />
-            <Metric label="Unsubscribed" value={lead.unsubscribedAt ? timeAgo(lead.unsubscribedAt) : "—"} />
-            <Metric label="Sender" value={lead.senderEmail ?? "—"} hint="rotation picks the least-used sender" />
-          </div>
-        </Panel>
-      </div>
-
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
         {/* LEFT — research */}
         <div className="space-y-6 xl:col-span-3">
@@ -864,6 +740,131 @@ export default function LeadDetailPage() {
           </Panel>
         </div>
       </div>
+
+      {/* Outcome tracking and tags follow the research, analysis, and email workspace. */}
+      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Panel>
+          <PanelHeader
+            title="Tags"
+            right={<Tags className="h-3.5 w-3.5 text-zinc-600" />}
+          />
+          <div className="p-4">
+            <div className="flex flex-wrap gap-2">
+              {tags.length === 0 && (
+                <span className="font-mono text-[10px] text-zinc-600">
+                  No tags yet — add “Email not found”, “Price sent”, anything you need.
+                </span>
+              )}
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  style={tagChipStyle(t, tagColors)}
+                  className="flex items-center gap-2 border px-2 py-0.5 font-mono text-[10px]"
+                >
+                  {t}
+                  <button
+                    className="cursor-pointer text-zinc-600 hover:text-danger"
+                    onClick={async () => {
+                      const next = tags.filter((x) => x !== t);
+                      setTags(next);
+                      await patch({ tags: next });
+                    }}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={async (e) => {
+                  if (e.key !== "Enter" || !newTag.trim()) return;
+                  const tag = newTag.trim();
+                  const next = [...new Set([...tags, tag])];
+                  setTags(next);
+                  setNewTag("");
+                  await patch({ tags: next });
+                }}
+                placeholder="Add a tag and press Enter"
+                className="flex-1 border border-white/[0.09] bg-void px-3 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-700"
+              />
+              <Btn
+                onClick={async () => {
+                  if (!newTag.trim()) return;
+                  const tag = newTag.trim();
+                  const next = [...new Set([...tags, tag])];
+                  setTags(next);
+                  setNewTag("");
+                  await patch({ tags: next });
+                }}
+                disabled={!newTag.trim()}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Btn>
+            </div>
+
+            {tagVocab.length > 0 && (
+              <div className="mt-3">
+                <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+                  Your tag vocabulary
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {tagVocab
+                    .filter((t) => !tags.includes(t))
+                    .map((t) => (
+                      <button
+                        key={t}
+                        onClick={async () => {
+                          const next = [...tags, t];
+                          setTags(next);
+                          await patch({ tags: next });
+                        }}
+                        style={tagChipStyle(t, tagColors)}
+                        className="cursor-pointer border px-2 py-0.5 font-mono text-[10px] opacity-70 transition-opacity hover:opacity-100"
+                      >
+                        + {t}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Outcome & tracking"
+            right={
+              suppressed ? (
+                <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.15em] text-danger">
+                  <ShieldAlert className="h-3 w-3" /> Suppressed
+                </span>
+              ) : undefined
+            }
+          />
+          <div className="grid grid-cols-2 gap-3 p-4">
+            <Metric label="Variant" value={lead.variantId ?? "—"} hint="fixed at generation" />
+            <Metric label="Follow-ups" value={String(lead.followupCount ?? 0)} hint={lead.lastFollowupAt ? timeAgo(lead.lastFollowupAt) : "none sent"} />
+            <Metric label="Opened" value={lead.openedAt ? timeAgo(lead.openedAt) : "no open recorded"} hint="image blocking can hide opens" />
+            <Metric label="Clicked" value={lead.clickedAt ? timeAgo(lead.clickedAt) : "—"} />
+            <Metric
+              label="Replied"
+              value={lead.repliedAt ? timeAgo(lead.repliedAt) : "—"}
+              hint={lead.replyType ? lead.replyType.replace("_", " ") : undefined}
+            />
+            <Metric
+              label="Bounce"
+              value={lead.bouncedAt ? `${lead.bounceType ?? "bounce"} · ${timeAgo(lead.bouncedAt)}` : "—"}
+            />
+            <Metric label="Unsubscribed" value={lead.unsubscribedAt ? timeAgo(lead.unsubscribedAt) : "—"} />
+            <Metric label="Sender" value={lead.senderEmail ?? "—"} hint="rotation picks the least-used sender" />
+          </div>
+        </Panel>
+      </div>
+
     </div>
   );
 }
