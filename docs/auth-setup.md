@@ -14,7 +14,7 @@ Set these in the deployment platform's encrypted environment/secrets UI (not in 
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` — SMTP relay settings for verification, invite, and password-reset messages.
 - Optional comma-separated `AUTH_TRUSTED_ORIGINS` for explicitly approved additional origins; do not use wildcards in production.
 
-Google sign-in credentials for this feature are separate from the Gmail integration credentials stored in Connections.
+Google sign-in credentials for this feature are separate from the Gmail integration credentials stored in Connections. Auth secrets are validated when auth is used at runtime rather than during `next build`, since deployment secret stores commonly inject them only when the production server starts. A production server started without the required auth configuration returns HTTP 503 for protected pages and auth endpoints; configure all values before opening access to users.
 
 ## Database change
 

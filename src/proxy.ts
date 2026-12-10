@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { assertAuthConfiguration, auth } from "@/lib/auth";
 
 const PUBLIC_PATHS = ["/sign-in", "/reset-password", "/u", "/api/auth", "/api/health", "/api/unsubscribe"];
 const ADMIN_PAGE_PREFIXES = ["/settings", "/users"];
@@ -24,6 +24,7 @@ export async function proxy(request: NextRequest) {
   if (isPublicPath(pathname)) return NextResponse.next();
 
   try {
+    assertAuthConfiguration();
     const session = await auth.api.getSession({ headers: request.headers });
     const isApi = pathname.startsWith("/api/");
     if (!session) {
